@@ -154,6 +154,11 @@ easiest option — automatic TLS with a two-line Caddyfile) in front of it
 for HTTPS; set `COOKIE_SECURE=true` (the default) once you have TLS, and
 set `ALLOWED_ORIGINS` to your real domain.
 
+The database is Postgres 18. An existing install still on Postgres 16
+won't start after pulling this change until you dump and restore its
+data; see
+[Upgrading Postgres to a new major version](https://github.com/scotCW/vgde/wiki/Updating-a-Deployment#upgrading-postgres-to-a-new-major-version-eg-16--18).
+
 ### Deployment guides by auth mode
 
 The above uses this repo's own `docker-compose.yml` + `.env`. If you'd
@@ -185,14 +190,14 @@ a literal value — same key, same place, just no `$`:
 ```yaml
 services:
   db:
-    image: postgres:16-alpine
+    image: postgres:18-alpine
     restart: unless-stopped
     environment:
       POSTGRES_USER: voting_game
       POSTGRES_PASSWORD: a-real-password-here
       POSTGRES_DB: voting_game
     volumes:
-      - db-data:/var/lib/postgresql/data
+      - db-data:/var/lib/postgresql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U voting_game"]
       interval: 5s
