@@ -303,7 +303,7 @@ export default async function gameRoutes(app: FastifyInstance) {
     { config: { rateLimit: VOTE_RATE_LIMIT } },
     async (request, reply) => {
       const { code } = request.params as { code: string };
-      const body = parseBody(reply, z.object({ excludedTags: z.array(z.string()).max(50) }), request.body);
+      const body = parseBody(reply, z.object({ excludedTags: z.array(z.string().trim().min(1).max(30)).max(50) }), request.body);
       if (body === null) return;
       const { session, player } = await loadSessionAndPlayer(code.toUpperCase(), request.user!.id);
       await submitTagVote(session.id, player.id, body.excludedTags);

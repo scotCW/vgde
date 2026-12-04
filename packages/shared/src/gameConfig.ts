@@ -49,8 +49,9 @@ export const GameConfigSchema = z
     tieBreak: TieBreakConfigSchema,
     revealMode: RevealModeSchema,
     // Question-bank tags to leave out of this session's draw pool (e.g.
-    // "nsfw", "alcohol"). Empty means nothing is filtered out.
-    excludedTags: z.array(z.string()).default([]),
+    // "nsfw", "alcohol"). Empty means nothing is filtered out. Bounded
+    // because it's stored with the session and sent to every player.
+    excludedTags: z.array(z.string().trim().min(1).max(30)).max(50).default([]),
     // Hides each player's card count while voting (LOBBY/VOTING) so people
     // can't see who's ahead and bandwagon-vote toward them. Standings are
     // always shown again once the game COMPLETED — nothing left to bias at
