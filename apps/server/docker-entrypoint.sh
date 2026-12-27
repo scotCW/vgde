@@ -1,7 +1,8 @@
 #!/bin/sh
 set -e
 
-npx prisma migrate deploy --schema prisma/schema.prisma
+# Schema and migrations paths come from prisma.config.ts.
+npx prisma migrate deploy
 node dist/main.js &
 SERVER_PID=$!
 

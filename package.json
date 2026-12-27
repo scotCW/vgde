@@ -21,12 +21,15 @@
     "seed": "npm run seed --workspace=@voting-game/server"
   },
   "allowScripts": {
-    "@prisma/client@5.22.0": true,
-    "@prisma/engines@5.22.0": true,
-    "prisma@5.22.0": true,
     "fsevents@2.3.3": true,
     "esbuild@0.28.2": true,
     "esbuild@0.21.5": true,
-    "argon2@0.45.1": true
+    "argon2@0.45.1": true,
+    "@prisma/engines@7.10.1": true,
+    "prisma@7.10.1": true
+  },
+  "overrides": {
+    "effect": "^3.22.6",
+    "mysql2": "^3.27.0"
   }
 }

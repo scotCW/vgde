@@ -51,19 +51,18 @@ with zero test files today).
   versions for this reason; minor and patch updates come through as usual.
   Request bodies are validated with `routes.ts`'s `parseBody` (safeParse +
   an inline 400) rather than relying on the global error handler.
-- **Prisma is pinned at `5.x`, deliberately not bumped to 7.** Prisma 7
-  removes `datasource { url = env(...) }` from `schema.prisma` entirely —
-  it requires a `prisma.config.ts` plus a driver adapter
-  (`@prisma/adapter-pg`) passed into the `PrismaClient` constructor in
-  `db.ts`. That's a real migration (new dependency, new config file,
-  rewritten client construction, needs actual testing against a live DB),
-  not a version bump — don't do it as part of unrelated dependency
-  cleanup. If/when it happens: `prisma@7.10.0`'s own dependency tree
-  currently carries two unpatched high-severity CVEs even for
-  Postgres-only usage (`deepmerge-ts` via `@prisma/config`, `mysql2`
-  bundled regardless of which driver you actually use) — verified fixed
-  by adding `overrides: { "deepmerge-ts": "^8.0.2", "mysql2": "^3.24.3" }`
-  to the root `package.json`, worth carrying into that migration.
+- **Prisma 7 setup differs from most Prisma examples online.** The
+  connection URL is not in `schema.prisma`: the CLI gets it from
+  `apps/server/prisma.config.ts` and the runtime from the `@prisma/adapter-pg`
+  driver adapter passed into `PrismaClient` in `db.ts` (and `prisma/seed.ts`).
+  The client is generated to `apps/server/src/generated/prisma` (gitignored,
+  compiled into `dist/` by tsc; import it from there, not `@prisma/client`).
+  The server's `build` script runs `prisma generate` first because nothing
+  else does any more — not `npm install`, not `migrate dev`. Prisma's own
+  dependency tree has repeatedly carried high-severity CVEs in packages
+  irrelevant to Postgres (`mysql2`, `effect` via `@prisma/config`); the root
+  `package.json` `overrides` pin patched versions — check they're still
+  needed (and still sufficient) on every Prisma bump.
 - **Fastify hooks (not route handlers) must be `async` or take a `done`
   callback.** A plain synchronous 2-arg preHandler hook — e.g. an early
   version of `requireAuth` in `auth/plugin.ts` — hangs every request

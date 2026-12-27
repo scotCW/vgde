@@ -19,9 +19,9 @@ updates:
       # AGENTS.md), and Dependabot bumps them one manifest at a time.
       - dependency-name: "zod"
         update-types: ["version-update:semver-major"]
-      # Prisma 7 needs prisma.config.ts and a driver adapter (see AGENTS.md),
-      # so major bumps need a real migration. Minor and patch updates still
-      # come through.
+      # Prisma majors have each been a real migration (config, client
+      # setup, generated output — see AGENTS.md), not a version bump.
+      # Minor and patch updates still come through.
       - dependency-name: "prisma"
         update-types: ["version-update:semver-major"]
       - dependency-name: "@prisma/client"

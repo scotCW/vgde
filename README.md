@@ -123,10 +123,16 @@ npm run dev   # Vite dev server on :5173, proxies /auth, /me, /sessions, /ws to 
 > /opt/local/var/db/postgresql16/defaultdb`).
 
 Prisma CLI and the app itself both need `DATABASE_URL` etc. at runtime.
-Prisma auto-loads a `.env` next to `apps/server/package.json`; if your `.env`
-lives at the repo root (so `docker-compose.yml` can read it too), symlink it
-in: `ln -s ../../.env apps/server/.env`. The Node process itself needs the
-same thing — `npm run dev` (via `tsx`) doesn't auto-load `.env`.
+The Prisma CLI loads a `.env` next to `apps/server/package.json` (via
+`apps/server/prisma.config.ts`); if your `.env` lives at the repo root (so
+`docker-compose.yml` can read it too), symlink it in: `ln -s ../../.env
+apps/server/.env`. The Node process itself needs the same thing — `npm run
+dev` (via `tsx`) doesn't auto-load `.env`.
+
+The Prisma client is generated into `apps/server/src/generated/` (not
+committed). `npm run build` regenerates it; after changing
+`schema.prisma` in dev, run `npm run prisma:generate` too, since
+`prisma migrate dev` no longer does it for you.
 
 ### Running the test suite
 

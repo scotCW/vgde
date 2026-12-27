@@ -2,7 +2,8 @@
 FROM node:26-bookworm-slim AS build
 WORKDIR /repo
 
-# Prisma's query engine needs libssl to be resolvable at generate time.
+# Prisma's schema engine (used by `prisma generate` and `migrate deploy`)
+# needs libssl to be resolvable.
 RUN apt-get update && apt-get install -y --no-install-recommends openssl \
  && rm -rf /var/lib/apt/lists/*
 
@@ -18,7 +19,6 @@ COPY apps/server apps/server
 COPY apps/web apps/web
 
 RUN npm run build --workspace=@voting-game/shared \
- && npm run prisma:generate --workspace=@voting-game/server \
  && npm run build --workspace=@voting-game/server \
  && npm run build --workspace=@voting-game/web
 
@@ -26,7 +26,9 @@ FROM node:26-bookworm-slim AS runtime
 WORKDIR /repo
 ENV NODE_ENV=production
 
-# The query engine needs this at request time too, not just at generate time.
+# `prisma migrate deploy` runs at container start, so the schema engine
+# needs libssl here too. (Queries themselves go through node-postgres since
+# Prisma 7, with no native engine.)
 RUN apt-get update && apt-get install -y --no-install-recommends openssl \
  && rm -rf /var/lib/apt/lists/*
 
@@ -47,14 +49,13 @@ RUN npm ci --omit=dev && npm cache clean --force
 COPY --from=build /repo/packages/shared/dist packages/shared/dist
 COPY --from=build /repo/apps/server/dist apps/server/dist
 COPY --from=build /repo/apps/server/prisma apps/server/prisma
+COPY --from=build /repo/apps/server/prisma.config.ts apps/server/prisma.config.ts
 COPY --from=build /repo/apps/server/docker-entrypoint.sh apps/server/docker-entrypoint.sh
 COPY --from=build /repo/apps/web/dist apps/web/dist
 
-# npm workspaces hoists deps to the repo root's node_modules (not per
-# package), so that's where `prisma generate`'s output actually landed in
-# the build stage too — /repo/apps/server/node_modules/.prisma doesn't
-# exist.
-COPY --from=build /repo/node_modules/.prisma node_modules/.prisma
+# The generated client is compiled into dist/ with the app; the seed script
+# (run with tsx at startup) imports the TypeScript source instead.
+COPY --from=build /repo/apps/server/src/generated apps/server/src/generated
 
 RUN chmod +x apps/server/docker-entrypoint.sh \
  && addgroup --system --gid 1001 voting-game \
