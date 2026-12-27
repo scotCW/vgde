@@ -17,7 +17,7 @@ jobs:
   build-and-push:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       # arm64 is built under emulation: the reference deployment (an
       # Ampere/Graviton-class VM) is arm64, and an amd64-only manifest fails
