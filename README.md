@@ -115,12 +115,12 @@ And in another terminal, from `apps/web`:
 npm run dev   # Vite dev server on :5173, proxies /auth, /me, /sessions, /ws to :3000
 ```
 
-> **MacPorts note**: `sudo port install postgresql16-server` initializes the
+> **MacPorts note**: `sudo port install postgresql18-server` initializes the
 > server with `sudo su postgres -c '...'` in a lot of tutorials — don't. The
 > `postgres` system account's shell is `/usr/bin/false` on macOS, so `su`
 > silently does nothing. Use `sudo -u postgres <binary> <args>` directly
-> instead (e.g. `sudo -u postgres /opt/local/lib/postgresql16/bin/initdb -D
-> /opt/local/var/db/postgresql16/defaultdb`).
+> instead (e.g. `sudo -u postgres /opt/local/lib/postgresql18/bin/initdb -D
+> /opt/local/var/db/postgresql18/defaultdb`).
 
 Prisma CLI and the app itself both need `DATABASE_URL` etc. at runtime.
 The Prisma CLI loads a `.env` next to `apps/server/package.json` (via
