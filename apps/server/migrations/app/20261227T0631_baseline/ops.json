@@ -1,0 +1,2019 @@
+[
+  {
+    "id": "schema.public",
+    "label": "Create schema \"public\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres"
+    },
+    "precheck": [],
+    "execute": [
+      {
+        "description": "Create schema \"public\"",
+        "sql": "CREATE SCHEMA IF NOT EXISTS \"public\"",
+        "params": []
+      }
+    ],
+    "postcheck": []
+  },
+  {
+    "id": "createNativeEnumType.GameStatus",
+    "label": "Create enum type \"GameStatus\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "type",
+        "name": "GameStatus"
+      }
+    },
+    "precheck": [],
+    "execute": [
+      {
+        "description": "create enum type \"GameStatus\"",
+        "sql": "CREATE TYPE \"public\".\"GameStatus\" AS ENUM ('LOBBY', 'VOTING', 'COMPLETED')",
+        "params": []
+      }
+    ],
+    "postcheck": []
+  },
+  {
+    "id": "createNativeEnumType.SessionQuestionStatus",
+    "label": "Create enum type \"SessionQuestionStatus\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "type",
+        "name": "SessionQuestionStatus"
+      }
+    },
+    "precheck": [],
+    "execute": [
+      {
+        "description": "create enum type \"SessionQuestionStatus\"",
+        "sql": "CREATE TYPE \"public\".\"SessionQuestionStatus\" AS ENUM ('PENDING', 'VOTING', 'TIE_BREAK', 'TALLIED', 'REVEALED')",
+        "params": []
+      }
+    ],
+    "postcheck": []
+  },
+  {
+    "id": "table.auth_sessions",
+    "label": "Create table \"auth_sessions\"",
+    "summary": "Creates table \"auth_sessions\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "auth_sessions"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"auth_sessions\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"auth_sessions\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"auth_sessions\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"auth_sessions\"",
+        "sql": "CREATE TABLE \"public\".\"auth_sessions\" (\n  \"createdAt\" timestamp(3) DEFAULT (now()) NOT NULL,\n  \"expiresAt\" timestamp(3) NOT NULL,\n  \"id\" text NOT NULL,\n  \"userId\" text NOT NULL,\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"auth_sessions\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"auth_sessions\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"auth_sessions\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.game_sessions",
+    "label": "Create table \"game_sessions\"",
+    "summary": "Creates table \"game_sessions\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "game_sessions"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"game_sessions\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"game_sessions\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"game_sessions\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"game_sessions\"",
+        "sql": "CREATE TABLE \"public\".\"game_sessions\" (\n  \"completedAt\" timestamp(3),\n  \"config\" jsonb NOT NULL,\n  \"createdAt\" timestamp(3) DEFAULT (now()) NOT NULL,\n  \"hostUserId\" text,\n  \"id\" text NOT NULL,\n  \"joinCode\" text NOT NULL,\n  \"joinLocked\" bool DEFAULT false NOT NULL,\n  \"modeVoteOpen\" bool DEFAULT false NOT NULL,\n  \"startedAt\" timestamp(3),\n  \"status\" \"GameStatus\" DEFAULT 'LOBBY'::\"GameStatus\" NOT NULL,\n  \"tagVoteOpen\" bool DEFAULT false NOT NULL,\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"game_sessions\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"game_sessions\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"game_sessions\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.mode_votes",
+    "label": "Create table \"mode_votes\"",
+    "summary": "Creates table \"mode_votes\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "mode_votes"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"mode_votes\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"mode_votes\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"mode_votes\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"mode_votes\"",
+        "sql": "CREATE TABLE \"public\".\"mode_votes\" (\n  \"createdAt\" timestamp(3) DEFAULT (now()) NOT NULL,\n  \"gameSessionId\" text NOT NULL,\n  \"id\" text NOT NULL,\n  \"mode\" text,\n  \"voterPlayerId\" text NOT NULL,\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"mode_votes\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"mode_votes\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"mode_votes\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.oidc_identities",
+    "label": "Create table \"oidc_identities\"",
+    "summary": "Creates table \"oidc_identities\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "oidc_identities"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"oidc_identities\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"oidc_identities\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"oidc_identities\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"oidc_identities\"",
+        "sql": "CREATE TABLE \"public\".\"oidc_identities\" (\n  \"id\" text NOT NULL,\n  \"issuer\" text NOT NULL,\n  \"linkedAt\" timestamp(3) DEFAULT (now()) NOT NULL,\n  \"subject\" text NOT NULL,\n  \"userId\" text NOT NULL,\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"oidc_identities\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"oidc_identities\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"oidc_identities\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.players",
+    "label": "Create table \"players\"",
+    "summary": "Creates table \"players\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "players"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"players\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"players\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"players\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"players\"",
+        "sql": "CREATE TABLE \"public\".\"players\" (\n  \"cardsWon\" int4 DEFAULT 0 NOT NULL,\n  \"displayName\" text NOT NULL,\n  \"gameSessionId\" text NOT NULL,\n  \"hiddenFromMyGames\" bool DEFAULT false NOT NULL,\n  \"id\" text NOT NULL,\n  \"isConfigurator\" bool DEFAULT false NOT NULL,\n  \"joinedAt\" timestamp(3) DEFAULT (now()) NOT NULL,\n  \"userId\" text,\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"players\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"players\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"players\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.question_bank",
+    "label": "Create table \"question_bank\"",
+    "summary": "Creates table \"question_bank\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "question_bank"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"question_bank\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"question_bank\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"question_bank\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"question_bank\"",
+        "sql": "CREATE TABLE \"public\".\"question_bank\" (\n  \"createdAt\" timestamp(3) DEFAULT (now()) NOT NULL,\n  \"createdByUserId\" text,\n  \"id\" text NOT NULL,\n  \"tags\" text[],\n  \"text\" text NOT NULL,\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"question_bank\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"question_bank\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"question_bank\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.session_questions",
+    "label": "Create table \"session_questions\"",
+    "summary": "Creates table \"session_questions\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "session_questions"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"session_questions\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"session_questions\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"session_questions\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"session_questions\"",
+        "sql": "CREATE TABLE \"public\".\"session_questions\" (\n  \"gameSessionId\" text NOT NULL,\n  \"id\" text NOT NULL,\n  \"orderIndex\" int4 NOT NULL,\n  \"questionId\" text,\n  \"revealedAt\" timestamp(3),\n  \"status\" \"SessionQuestionStatus\" DEFAULT 'PENDING'::\"SessionQuestionStatus\" NOT NULL,\n  \"text\" text DEFAULT '' NOT NULL,\n  \"winnerPlayerId\" text,\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"session_questions\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"session_questions\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"session_questions\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.tag_votes",
+    "label": "Create table \"tag_votes\"",
+    "summary": "Creates table \"tag_votes\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "tag_votes"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"tag_votes\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"tag_votes\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"tag_votes\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"tag_votes\"",
+        "sql": "CREATE TABLE \"public\".\"tag_votes\" (\n  \"createdAt\" timestamp(3) DEFAULT (now()) NOT NULL,\n  \"excludedTags\" text[],\n  \"gameSessionId\" text NOT NULL,\n  \"id\" text NOT NULL,\n  \"voterPlayerId\" text NOT NULL,\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"tag_votes\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"tag_votes\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"tag_votes\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.tie_break_rounds",
+    "label": "Create table \"tie_break_rounds\"",
+    "summary": "Creates table \"tie_break_rounds\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "tie_break_rounds"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"tie_break_rounds\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"tie_break_rounds\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"tie_break_rounds\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"tie_break_rounds\"",
+        "sql": "CREATE TABLE \"public\".\"tie_break_rounds\" (\n  \"candidatePlayerIds\" text[],\n  \"createdAt\" timestamp(3) DEFAULT (now()) NOT NULL,\n  \"id\" text NOT NULL,\n  \"resolved\" bool DEFAULT false NOT NULL,\n  \"roundIndex\" int4 NOT NULL,\n  \"sessionQuestionId\" text NOT NULL,\n  \"winnerPlayerId\" text,\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"tie_break_rounds\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"tie_break_rounds\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"tie_break_rounds\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.tie_break_votes",
+    "label": "Create table \"tie_break_votes\"",
+    "summary": "Creates table \"tie_break_votes\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "tie_break_votes"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"tie_break_votes\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"tie_break_votes\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"tie_break_votes\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"tie_break_votes\"",
+        "sql": "CREATE TABLE \"public\".\"tie_break_votes\" (\n  \"createdAt\" timestamp(3) DEFAULT (now()) NOT NULL,\n  \"id\" text NOT NULL,\n  \"targetPlayerId\" text,\n  \"tieBreakRoundId\" text NOT NULL,\n  \"voterPlayerId\" text NOT NULL,\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"tie_break_votes\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"tie_break_votes\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"tie_break_votes\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.users",
+    "label": "Create table \"users\"",
+    "summary": "Creates table \"users\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "users"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"users\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"users\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"users\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"users\"",
+        "sql": "CREATE TABLE \"public\".\"users\" (\n  \"createdAt\" timestamp(3) DEFAULT (now()) NOT NULL,\n  \"displayNameDefault\" text NOT NULL,\n  \"email\" text,\n  \"id\" text NOT NULL,\n  \"passwordHash\" text,\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"users\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"users\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"users\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.vote_cards",
+    "label": "Create table \"vote_cards\"",
+    "summary": "Creates table \"vote_cards\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "vote_cards"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"vote_cards\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"vote_cards\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"vote_cards\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"vote_cards\"",
+        "sql": "CREATE TABLE \"public\".\"vote_cards\" (\n  \"gameSessionId\" text NOT NULL,\n  \"id\" text NOT NULL,\n  \"ownerPlayerId\" text NOT NULL,\n  \"targetPlayerId\" text NOT NULL,\n  \"usedAt\" timestamp(3),\n  \"usedOnSessionQuestionId\" text,\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"vote_cards\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"vote_cards\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"vote_cards\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "table.votes",
+    "label": "Create table \"votes\"",
+    "summary": "Creates table \"votes\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "table",
+        "name": "votes"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure table \"votes\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"votes\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "table \"votes\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create table \"votes\"",
+        "sql": "CREATE TABLE \"public\".\"votes\" (\n  \"createdAt\" timestamp(3) DEFAULT (now()) NOT NULL,\n  \"id\" text NOT NULL,\n  \"isAutoAbstain\" bool DEFAULT false NOT NULL,\n  \"sessionQuestionId\" text NOT NULL,\n  \"targetPlayerId\" text,\n  \"voterPlayerId\" text NOT NULL,\n  PRIMARY KEY (\"id\")\n)",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify table \"votes\" exists",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3))) AS \"result\"",
+        "params": [
+          "\"public\".\"votes\"",
+          "r",
+          "p"
+        ],
+        "expectation": {
+          "expects": "present",
+          "object": "table \"votes\""
+        }
+      }
+    ]
+  },
+  {
+    "id": "index.game_sessions.game_sessions_joinCode_key",
+    "label": "Create index \"game_sessions_joinCode_key\" on \"game_sessions\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "game_sessions_joinCode_key",
+        "table": "game_sessions"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"game_sessions_joinCode_key\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"game_sessions_joinCode_key\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"game_sessions_joinCode_key\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"game_sessions_joinCode_key\"",
+        "sql": "CREATE UNIQUE INDEX \"game_sessions_joinCode_key\" ON \"public\".\"game_sessions\" (\"joinCode\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"game_sessions_joinCode_key\" exists on \"game_sessions\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND \"i\".\"indisunique\" AND \"m\".\"amname\" = $5 AND ((\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND (SELECT coalesce(jsonb_agg(key_option.option ORDER BY key_option.position), '[]'::jsonb) FROM unnest(\"i\".\"indoption\"::int2[]) WITH ORDINALITY AS key_option(option, position)) = ($7)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"game_sessions_joinCode_key\"",
+          "i",
+          "I",
+          "\"public\".\"game_sessions\"",
+          "btree",
+          "[\"joinCode\"]",
+          "[0]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.mode_votes.mode_votes_gameSessionId_voterPlayerId_key",
+    "label": "Create index \"mode_votes_gameSessionId_voterPlayerId_key\" on \"mode_votes\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "mode_votes_gameSessionId_voterPlayerId_key",
+        "table": "mode_votes"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"mode_votes_gameSessionId_voterPlayerId_key\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"mode_votes_gameSessionId_voterPlayerId_key\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"mode_votes_gameSessionId_voterPlayerId_key\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"mode_votes_gameSessionId_voterPlayerId_key\"",
+        "sql": "CREATE UNIQUE INDEX \"mode_votes_gameSessionId_voterPlayerId_key\" ON \"public\".\"mode_votes\" (\"gameSessionId\", \"voterPlayerId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"mode_votes_gameSessionId_voterPlayerId_key\" exists on \"mode_votes\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND \"i\".\"indisunique\" AND \"m\".\"amname\" = $5 AND ((\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND (SELECT coalesce(jsonb_agg(key_option.option ORDER BY key_option.position), '[]'::jsonb) FROM unnest(\"i\".\"indoption\"::int2[]) WITH ORDINALITY AS key_option(option, position)) = ($7)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"mode_votes_gameSessionId_voterPlayerId_key\"",
+          "i",
+          "I",
+          "\"public\".\"mode_votes\"",
+          "btree",
+          "[\"gameSessionId\",\"voterPlayerId\"]",
+          "[0,0]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.oidc_identities.oidc_identities_issuer_subject_key",
+    "label": "Create index \"oidc_identities_issuer_subject_key\" on \"oidc_identities\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "oidc_identities_issuer_subject_key",
+        "table": "oidc_identities"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"oidc_identities_issuer_subject_key\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"oidc_identities_issuer_subject_key\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"oidc_identities_issuer_subject_key\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"oidc_identities_issuer_subject_key\"",
+        "sql": "CREATE UNIQUE INDEX \"oidc_identities_issuer_subject_key\" ON \"public\".\"oidc_identities\" (\"issuer\", \"subject\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"oidc_identities_issuer_subject_key\" exists on \"oidc_identities\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND \"i\".\"indisunique\" AND \"m\".\"amname\" = $5 AND ((\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND (SELECT coalesce(jsonb_agg(key_option.option ORDER BY key_option.position), '[]'::jsonb) FROM unnest(\"i\".\"indoption\"::int2[]) WITH ORDINALITY AS key_option(option, position)) = ($7)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"oidc_identities_issuer_subject_key\"",
+          "i",
+          "I",
+          "\"public\".\"oidc_identities\"",
+          "btree",
+          "[\"issuer\",\"subject\"]",
+          "[0,0]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.players.players_gameSessionId_userId_key",
+    "label": "Create index \"players_gameSessionId_userId_key\" on \"players\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "players_gameSessionId_userId_key",
+        "table": "players"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"players_gameSessionId_userId_key\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"players_gameSessionId_userId_key\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"players_gameSessionId_userId_key\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"players_gameSessionId_userId_key\"",
+        "sql": "CREATE UNIQUE INDEX \"players_gameSessionId_userId_key\" ON \"public\".\"players\" (\"gameSessionId\", \"userId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"players_gameSessionId_userId_key\" exists on \"players\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND \"i\".\"indisunique\" AND \"m\".\"amname\" = $5 AND ((\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND (SELECT coalesce(jsonb_agg(key_option.option ORDER BY key_option.position), '[]'::jsonb) FROM unnest(\"i\".\"indoption\"::int2[]) WITH ORDINALITY AS key_option(option, position)) = ($7)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"players_gameSessionId_userId_key\"",
+          "i",
+          "I",
+          "\"public\".\"players\"",
+          "btree",
+          "[\"gameSessionId\",\"userId\"]",
+          "[0,0]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.session_questions.session_questions_gameSessionId_orderIndex_key",
+    "label": "Create index \"session_questions_gameSessionId_orderIndex_key\" on \"session_questions\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "session_questions_gameSessionId_orderIndex_key",
+        "table": "session_questions"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"session_questions_gameSessionId_orderIndex_key\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"session_questions_gameSessionId_orderIndex_key\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"session_questions_gameSessionId_orderIndex_key\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"session_questions_gameSessionId_orderIndex_key\"",
+        "sql": "CREATE UNIQUE INDEX \"session_questions_gameSessionId_orderIndex_key\" ON \"public\".\"session_questions\" (\"gameSessionId\", \"orderIndex\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"session_questions_gameSessionId_orderIndex_key\" exists on \"session_questions\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND \"i\".\"indisunique\" AND \"m\".\"amname\" = $5 AND ((\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND (SELECT coalesce(jsonb_agg(key_option.option ORDER BY key_option.position), '[]'::jsonb) FROM unnest(\"i\".\"indoption\"::int2[]) WITH ORDINALITY AS key_option(option, position)) = ($7)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"session_questions_gameSessionId_orderIndex_key\"",
+          "i",
+          "I",
+          "\"public\".\"session_questions\"",
+          "btree",
+          "[\"gameSessionId\",\"orderIndex\"]",
+          "[0,0]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.tag_votes.tag_votes_gameSessionId_voterPlayerId_key",
+    "label": "Create index \"tag_votes_gameSessionId_voterPlayerId_key\" on \"tag_votes\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "tag_votes_gameSessionId_voterPlayerId_key",
+        "table": "tag_votes"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"tag_votes_gameSessionId_voterPlayerId_key\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"tag_votes_gameSessionId_voterPlayerId_key\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"tag_votes_gameSessionId_voterPlayerId_key\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"tag_votes_gameSessionId_voterPlayerId_key\"",
+        "sql": "CREATE UNIQUE INDEX \"tag_votes_gameSessionId_voterPlayerId_key\" ON \"public\".\"tag_votes\" (\"gameSessionId\", \"voterPlayerId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"tag_votes_gameSessionId_voterPlayerId_key\" exists on \"tag_votes\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND \"i\".\"indisunique\" AND \"m\".\"amname\" = $5 AND ((\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND (SELECT coalesce(jsonb_agg(key_option.option ORDER BY key_option.position), '[]'::jsonb) FROM unnest(\"i\".\"indoption\"::int2[]) WITH ORDINALITY AS key_option(option, position)) = ($7)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"tag_votes_gameSessionId_voterPlayerId_key\"",
+          "i",
+          "I",
+          "\"public\".\"tag_votes\"",
+          "btree",
+          "[\"gameSessionId\",\"voterPlayerId\"]",
+          "[0,0]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.tie_break_rounds.tie_break_rounds_sessionQuestionId_roundIndex_key",
+    "label": "Create index \"tie_break_rounds_sessionQuestionId_roundIndex_key\" on \"tie_break_rounds\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "tie_break_rounds_sessionQuestionId_roundIndex_key",
+        "table": "tie_break_rounds"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"tie_break_rounds_sessionQuestionId_roundIndex_key\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"tie_break_rounds_sessionQuestionId_roundIndex_key\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"tie_break_rounds_sessionQuestionId_roundIndex_key\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"tie_break_rounds_sessionQuestionId_roundIndex_key\"",
+        "sql": "CREATE UNIQUE INDEX \"tie_break_rounds_sessionQuestionId_roundIndex_key\" ON \"public\".\"tie_break_rounds\" (\"sessionQuestionId\", \"roundIndex\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"tie_break_rounds_sessionQuestionId_roundIndex_key\" exists on \"tie_break_rounds\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND \"i\".\"indisunique\" AND \"m\".\"amname\" = $5 AND ((\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND (SELECT coalesce(jsonb_agg(key_option.option ORDER BY key_option.position), '[]'::jsonb) FROM unnest(\"i\".\"indoption\"::int2[]) WITH ORDINALITY AS key_option(option, position)) = ($7)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"tie_break_rounds_sessionQuestionId_roundIndex_key\"",
+          "i",
+          "I",
+          "\"public\".\"tie_break_rounds\"",
+          "btree",
+          "[\"sessionQuestionId\",\"roundIndex\"]",
+          "[0,0]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.tie_break_votes.tie_break_votes_tieBreakRoundId_voterPlayerId_key",
+    "label": "Create index \"tie_break_votes_tieBreakRoundId_voterPlayerId_key\" on \"tie_break_votes\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "tie_break_votes_tieBreakRoundId_voterPlayerId_key",
+        "table": "tie_break_votes"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"tie_break_votes_tieBreakRoundId_voterPlayerId_key\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"tie_break_votes_tieBreakRoundId_voterPlayerId_key\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"tie_break_votes_tieBreakRoundId_voterPlayerId_key\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"tie_break_votes_tieBreakRoundId_voterPlayerId_key\"",
+        "sql": "CREATE UNIQUE INDEX \"tie_break_votes_tieBreakRoundId_voterPlayerId_key\" ON \"public\".\"tie_break_votes\" (\"tieBreakRoundId\", \"voterPlayerId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"tie_break_votes_tieBreakRoundId_voterPlayerId_key\" exists on \"tie_break_votes\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND \"i\".\"indisunique\" AND \"m\".\"amname\" = $5 AND ((\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND (SELECT coalesce(jsonb_agg(key_option.option ORDER BY key_option.position), '[]'::jsonb) FROM unnest(\"i\".\"indoption\"::int2[]) WITH ORDINALITY AS key_option(option, position)) = ($7)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"tie_break_votes_tieBreakRoundId_voterPlayerId_key\"",
+          "i",
+          "I",
+          "\"public\".\"tie_break_votes\"",
+          "btree",
+          "[\"tieBreakRoundId\",\"voterPlayerId\"]",
+          "[0,0]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.users.users_email_key",
+    "label": "Create index \"users_email_key\" on \"users\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "users_email_key",
+        "table": "users"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"users_email_key\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"users_email_key\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"users_email_key\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"users_email_key\"",
+        "sql": "CREATE UNIQUE INDEX \"users_email_key\" ON \"public\".\"users\" (\"email\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"users_email_key\" exists on \"users\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND \"i\".\"indisunique\" AND \"m\".\"amname\" = $5 AND ((\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND (SELECT coalesce(jsonb_agg(key_option.option ORDER BY key_option.position), '[]'::jsonb) FROM unnest(\"i\".\"indoption\"::int2[]) WITH ORDINALITY AS key_option(option, position)) = ($7)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"users_email_key\"",
+          "i",
+          "I",
+          "\"public\".\"users\"",
+          "btree",
+          "[\"email\"]",
+          "[0]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.vote_cards.vote_cards_gameSessionId_ownerPlayerId_targetPlayerId_key",
+    "label": "Create index \"vote_cards_gameSessionId_ownerPlayerId_targetPlayerId_key\" on \"vote_cards\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "vote_cards_gameSessionId_ownerPlayerId_targetPlayerId_key",
+        "table": "vote_cards"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"vote_cards_gameSessionId_ownerPlayerId_targetPlayerId_key\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"vote_cards_gameSessionId_ownerPlayerId_targetPlayerId_key\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"vote_cards_gameSessionId_ownerPlayerId_targetPlayerId_key\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"vote_cards_gameSessionId_ownerPlayerId_targetPlayerId_key\"",
+        "sql": "CREATE UNIQUE INDEX \"vote_cards_gameSessionId_ownerPlayerId_targetPlayerId_key\" ON \"public\".\"vote_cards\" (\"gameSessionId\", \"ownerPlayerId\", \"targetPlayerId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"vote_cards_gameSessionId_ownerPlayerId_targetPlayerId_key\" exists on \"vote_cards\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND \"i\".\"indisunique\" AND \"m\".\"amname\" = $5 AND ((\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND (SELECT coalesce(jsonb_agg(key_option.option ORDER BY key_option.position), '[]'::jsonb) FROM unnest(\"i\".\"indoption\"::int2[]) WITH ORDINALITY AS key_option(option, position)) = ($7)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"vote_cards_gameSessionId_ownerPlayerId_targetPlayerId_key\"",
+          "i",
+          "I",
+          "\"public\".\"vote_cards\"",
+          "btree",
+          "[\"gameSessionId\",\"ownerPlayerId\",\"targetPlayerId\"]",
+          "[0,0,0]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "index.votes.votes_sessionQuestionId_voterPlayerId_key",
+    "label": "Create index \"votes_sessionQuestionId_voterPlayerId_key\" on \"votes\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "index",
+        "name": "votes_sessionQuestionId_voterPlayerId_key",
+        "table": "votes"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure index \"votes_sessionQuestionId_voterPlayerId_key\" does not exist",
+        "sql": "SELECT (to_regclass($1)) IS NULL AS \"result\"",
+        "params": [
+          "\"public\".\"votes_sessionQuestionId_voterPlayerId_key\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "index \"votes_sessionQuestionId_voterPlayerId_key\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "create index \"votes_sessionQuestionId_voterPlayerId_key\"",
+        "sql": "CREATE UNIQUE INDEX \"votes_sessionQuestionId_voterPlayerId_key\" ON \"public\".\"votes\" (\"sessionQuestionId\", \"voterPlayerId\")",
+        "params": []
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify index \"votes_sessionQuestionId_voterPlayerId_key\" exists on \"votes\" with the planned definition",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_class\" AS \"c\" INNER JOIN \"pg_index\" AS \"i\" ON \"i\".\"indexrelid\" = \"c\".\"oid\" INNER JOIN \"pg_am\" AS \"m\" ON \"m\".\"oid\" = \"c\".\"relam\" WHERE (\"c\".\"oid\" = to_regclass($1) AND (\"c\".\"relkind\" = $2 OR \"c\".\"relkind\" = $3) AND \"i\".\"indrelid\" = to_regclass($4) AND \"i\".\"indisunique\" AND \"m\".\"amname\" = $5 AND ((\"i\".\"indexprs\" IS NULL AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"i\".\"indkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"i\".\"indrelid\" AND key_attribute.attnum = key_column.attnum) = ($6)::jsonb) AND (SELECT coalesce(jsonb_agg(key_option.option ORDER BY key_option.position), '[]'::jsonb) FROM unnest(\"i\".\"indoption\"::int2[]) WITH ORDINALITY AS key_option(option, position)) = ($7)::jsonb) AND \"i\".\"indpred\" IS NULL)) AS \"result\"",
+        "params": [
+          "\"public\".\"votes_sessionQuestionId_voterPlayerId_key\"",
+          "i",
+          "I",
+          "\"public\".\"votes\"",
+          "btree",
+          "[\"sessionQuestionId\",\"voterPlayerId\"]",
+          "[0,0]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.auth_sessions.auth_sessions_userId_fkey",
+    "label": "Add foreign key \"auth_sessions_userId_fkey\" on \"auth_sessions\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "auth_sessions_userId_fkey",
+        "table": "auth_sessions"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"auth_sessions_userId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "auth_sessions_userId_fkey",
+          "public",
+          "\"public\".\"auth_sessions\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"auth_sessions_userId_fkey\" on \"auth_sessions\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"auth_sessions_userId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"auth_sessions\"\nADD CONSTRAINT \"auth_sessions_userId_fkey\"\nFOREIGN KEY (\"userId\")\nREFERENCES \"public\".\"users\" (\"id\")\nON DELETE CASCADE\nON UPDATE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"auth_sessions_userId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "auth_sessions_userId_fkey",
+          "public",
+          "\"public\".\"auth_sessions\"",
+          "f",
+          "[\"userId\"]",
+          "\"public\".\"users\"",
+          "[\"id\"]",
+          "c",
+          "c"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.game_sessions.game_sessions_hostUserId_fkey",
+    "label": "Add foreign key \"game_sessions_hostUserId_fkey\" on \"game_sessions\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "game_sessions_hostUserId_fkey",
+        "table": "game_sessions"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"game_sessions_hostUserId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "game_sessions_hostUserId_fkey",
+          "public",
+          "\"public\".\"game_sessions\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"game_sessions_hostUserId_fkey\" on \"game_sessions\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"game_sessions_hostUserId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"game_sessions\"\nADD CONSTRAINT \"game_sessions_hostUserId_fkey\"\nFOREIGN KEY (\"hostUserId\")\nREFERENCES \"public\".\"users\" (\"id\")\nON DELETE SET NULL\nON UPDATE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"game_sessions_hostUserId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "game_sessions_hostUserId_fkey",
+          "public",
+          "\"public\".\"game_sessions\"",
+          "f",
+          "[\"hostUserId\"]",
+          "\"public\".\"users\"",
+          "[\"id\"]",
+          "n",
+          "c"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.mode_votes.mode_votes_gameSessionId_fkey",
+    "label": "Add foreign key \"mode_votes_gameSessionId_fkey\" on \"mode_votes\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "mode_votes_gameSessionId_fkey",
+        "table": "mode_votes"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"mode_votes_gameSessionId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "mode_votes_gameSessionId_fkey",
+          "public",
+          "\"public\".\"mode_votes\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"mode_votes_gameSessionId_fkey\" on \"mode_votes\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"mode_votes_gameSessionId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"mode_votes\"\nADD CONSTRAINT \"mode_votes_gameSessionId_fkey\"\nFOREIGN KEY (\"gameSessionId\")\nREFERENCES \"public\".\"game_sessions\" (\"id\")\nON DELETE CASCADE\nON UPDATE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"mode_votes_gameSessionId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "mode_votes_gameSessionId_fkey",
+          "public",
+          "\"public\".\"mode_votes\"",
+          "f",
+          "[\"gameSessionId\"]",
+          "\"public\".\"game_sessions\"",
+          "[\"id\"]",
+          "c",
+          "c"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.oidc_identities.oidc_identities_userId_fkey",
+    "label": "Add foreign key \"oidc_identities_userId_fkey\" on \"oidc_identities\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "oidc_identities_userId_fkey",
+        "table": "oidc_identities"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"oidc_identities_userId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "oidc_identities_userId_fkey",
+          "public",
+          "\"public\".\"oidc_identities\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"oidc_identities_userId_fkey\" on \"oidc_identities\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"oidc_identities_userId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"oidc_identities\"\nADD CONSTRAINT \"oidc_identities_userId_fkey\"\nFOREIGN KEY (\"userId\")\nREFERENCES \"public\".\"users\" (\"id\")\nON DELETE CASCADE\nON UPDATE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"oidc_identities_userId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "oidc_identities_userId_fkey",
+          "public",
+          "\"public\".\"oidc_identities\"",
+          "f",
+          "[\"userId\"]",
+          "\"public\".\"users\"",
+          "[\"id\"]",
+          "c",
+          "c"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.players.players_gameSessionId_fkey",
+    "label": "Add foreign key \"players_gameSessionId_fkey\" on \"players\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "players_gameSessionId_fkey",
+        "table": "players"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"players_gameSessionId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "players_gameSessionId_fkey",
+          "public",
+          "\"public\".\"players\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"players_gameSessionId_fkey\" on \"players\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"players_gameSessionId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"players\"\nADD CONSTRAINT \"players_gameSessionId_fkey\"\nFOREIGN KEY (\"gameSessionId\")\nREFERENCES \"public\".\"game_sessions\" (\"id\")\nON DELETE CASCADE\nON UPDATE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"players_gameSessionId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "players_gameSessionId_fkey",
+          "public",
+          "\"public\".\"players\"",
+          "f",
+          "[\"gameSessionId\"]",
+          "\"public\".\"game_sessions\"",
+          "[\"id\"]",
+          "c",
+          "c"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.players.players_userId_fkey",
+    "label": "Add foreign key \"players_userId_fkey\" on \"players\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "players_userId_fkey",
+        "table": "players"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"players_userId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "players_userId_fkey",
+          "public",
+          "\"public\".\"players\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"players_userId_fkey\" on \"players\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"players_userId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"players\"\nADD CONSTRAINT \"players_userId_fkey\"\nFOREIGN KEY (\"userId\")\nREFERENCES \"public\".\"users\" (\"id\")\nON DELETE SET NULL\nON UPDATE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"players_userId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "players_userId_fkey",
+          "public",
+          "\"public\".\"players\"",
+          "f",
+          "[\"userId\"]",
+          "\"public\".\"users\"",
+          "[\"id\"]",
+          "n",
+          "c"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.question_bank.question_bank_createdByUserId_fkey",
+    "label": "Add foreign key \"question_bank_createdByUserId_fkey\" on \"question_bank\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "question_bank_createdByUserId_fkey",
+        "table": "question_bank"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"question_bank_createdByUserId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "question_bank_createdByUserId_fkey",
+          "public",
+          "\"public\".\"question_bank\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"question_bank_createdByUserId_fkey\" on \"question_bank\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"question_bank_createdByUserId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"question_bank\"\nADD CONSTRAINT \"question_bank_createdByUserId_fkey\"\nFOREIGN KEY (\"createdByUserId\")\nREFERENCES \"public\".\"users\" (\"id\")\nON DELETE CASCADE\nON UPDATE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"question_bank_createdByUserId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "question_bank_createdByUserId_fkey",
+          "public",
+          "\"public\".\"question_bank\"",
+          "f",
+          "[\"createdByUserId\"]",
+          "\"public\".\"users\"",
+          "[\"id\"]",
+          "c",
+          "c"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.session_questions.session_questions_gameSessionId_fkey",
+    "label": "Add foreign key \"session_questions_gameSessionId_fkey\" on \"session_questions\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "session_questions_gameSessionId_fkey",
+        "table": "session_questions"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"session_questions_gameSessionId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "session_questions_gameSessionId_fkey",
+          "public",
+          "\"public\".\"session_questions\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"session_questions_gameSessionId_fkey\" on \"session_questions\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"session_questions_gameSessionId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"session_questions\"\nADD CONSTRAINT \"session_questions_gameSessionId_fkey\"\nFOREIGN KEY (\"gameSessionId\")\nREFERENCES \"public\".\"game_sessions\" (\"id\")\nON DELETE CASCADE\nON UPDATE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"session_questions_gameSessionId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "session_questions_gameSessionId_fkey",
+          "public",
+          "\"public\".\"session_questions\"",
+          "f",
+          "[\"gameSessionId\"]",
+          "\"public\".\"game_sessions\"",
+          "[\"id\"]",
+          "c",
+          "c"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.session_questions.session_questions_questionId_fkey",
+    "label": "Add foreign key \"session_questions_questionId_fkey\" on \"session_questions\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "session_questions_questionId_fkey",
+        "table": "session_questions"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"session_questions_questionId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "session_questions_questionId_fkey",
+          "public",
+          "\"public\".\"session_questions\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"session_questions_questionId_fkey\" on \"session_questions\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"session_questions_questionId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"session_questions\"\nADD CONSTRAINT \"session_questions_questionId_fkey\"\nFOREIGN KEY (\"questionId\")\nREFERENCES \"public\".\"question_bank\" (\"id\")\nON DELETE SET NULL\nON UPDATE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"session_questions_questionId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "session_questions_questionId_fkey",
+          "public",
+          "\"public\".\"session_questions\"",
+          "f",
+          "[\"questionId\"]",
+          "\"public\".\"question_bank\"",
+          "[\"id\"]",
+          "n",
+          "c"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.tag_votes.tag_votes_gameSessionId_fkey",
+    "label": "Add foreign key \"tag_votes_gameSessionId_fkey\" on \"tag_votes\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "tag_votes_gameSessionId_fkey",
+        "table": "tag_votes"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"tag_votes_gameSessionId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "tag_votes_gameSessionId_fkey",
+          "public",
+          "\"public\".\"tag_votes\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"tag_votes_gameSessionId_fkey\" on \"tag_votes\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"tag_votes_gameSessionId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"tag_votes\"\nADD CONSTRAINT \"tag_votes_gameSessionId_fkey\"\nFOREIGN KEY (\"gameSessionId\")\nREFERENCES \"public\".\"game_sessions\" (\"id\")\nON DELETE CASCADE\nON UPDATE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"tag_votes_gameSessionId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "tag_votes_gameSessionId_fkey",
+          "public",
+          "\"public\".\"tag_votes\"",
+          "f",
+          "[\"gameSessionId\"]",
+          "\"public\".\"game_sessions\"",
+          "[\"id\"]",
+          "c",
+          "c"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.tie_break_rounds.tie_break_rounds_sessionQuestionId_fkey",
+    "label": "Add foreign key \"tie_break_rounds_sessionQuestionId_fkey\" on \"tie_break_rounds\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "tie_break_rounds_sessionQuestionId_fkey",
+        "table": "tie_break_rounds"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"tie_break_rounds_sessionQuestionId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "tie_break_rounds_sessionQuestionId_fkey",
+          "public",
+          "\"public\".\"tie_break_rounds\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"tie_break_rounds_sessionQuestionId_fkey\" on \"tie_break_rounds\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"tie_break_rounds_sessionQuestionId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"tie_break_rounds\"\nADD CONSTRAINT \"tie_break_rounds_sessionQuestionId_fkey\"\nFOREIGN KEY (\"sessionQuestionId\")\nREFERENCES \"public\".\"session_questions\" (\"id\")\nON DELETE CASCADE\nON UPDATE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"tie_break_rounds_sessionQuestionId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "tie_break_rounds_sessionQuestionId_fkey",
+          "public",
+          "\"public\".\"tie_break_rounds\"",
+          "f",
+          "[\"sessionQuestionId\"]",
+          "\"public\".\"session_questions\"",
+          "[\"id\"]",
+          "c",
+          "c"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.tie_break_votes.tie_break_votes_tieBreakRoundId_fkey",
+    "label": "Add foreign key \"tie_break_votes_tieBreakRoundId_fkey\" on \"tie_break_votes\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "tie_break_votes_tieBreakRoundId_fkey",
+        "table": "tie_break_votes"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"tie_break_votes_tieBreakRoundId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "tie_break_votes_tieBreakRoundId_fkey",
+          "public",
+          "\"public\".\"tie_break_votes\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"tie_break_votes_tieBreakRoundId_fkey\" on \"tie_break_votes\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"tie_break_votes_tieBreakRoundId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"tie_break_votes\"\nADD CONSTRAINT \"tie_break_votes_tieBreakRoundId_fkey\"\nFOREIGN KEY (\"tieBreakRoundId\")\nREFERENCES \"public\".\"tie_break_rounds\" (\"id\")\nON DELETE CASCADE\nON UPDATE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"tie_break_votes_tieBreakRoundId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "tie_break_votes_tieBreakRoundId_fkey",
+          "public",
+          "\"public\".\"tie_break_votes\"",
+          "f",
+          "[\"tieBreakRoundId\"]",
+          "\"public\".\"tie_break_rounds\"",
+          "[\"id\"]",
+          "c",
+          "c"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.vote_cards.vote_cards_gameSessionId_fkey",
+    "label": "Add foreign key \"vote_cards_gameSessionId_fkey\" on \"vote_cards\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "vote_cards_gameSessionId_fkey",
+        "table": "vote_cards"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"vote_cards_gameSessionId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "vote_cards_gameSessionId_fkey",
+          "public",
+          "\"public\".\"vote_cards\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"vote_cards_gameSessionId_fkey\" on \"vote_cards\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"vote_cards_gameSessionId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"vote_cards\"\nADD CONSTRAINT \"vote_cards_gameSessionId_fkey\"\nFOREIGN KEY (\"gameSessionId\")\nREFERENCES \"public\".\"game_sessions\" (\"id\")\nON DELETE CASCADE\nON UPDATE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"vote_cards_gameSessionId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "vote_cards_gameSessionId_fkey",
+          "public",
+          "\"public\".\"vote_cards\"",
+          "f",
+          "[\"gameSessionId\"]",
+          "\"public\".\"game_sessions\"",
+          "[\"id\"]",
+          "c",
+          "c"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.votes.votes_sessionQuestionId_fkey",
+    "label": "Add foreign key \"votes_sessionQuestionId_fkey\" on \"votes\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "votes_sessionQuestionId_fkey",
+        "table": "votes"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"votes_sessionQuestionId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "votes_sessionQuestionId_fkey",
+          "public",
+          "\"public\".\"votes\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"votes_sessionQuestionId_fkey\" on \"votes\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"votes_sessionQuestionId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"votes\"\nADD CONSTRAINT \"votes_sessionQuestionId_fkey\"\nFOREIGN KEY (\"sessionQuestionId\")\nREFERENCES \"public\".\"session_questions\" (\"id\")\nON DELETE CASCADE\nON UPDATE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"votes_sessionQuestionId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "votes_sessionQuestionId_fkey",
+          "public",
+          "\"public\".\"votes\"",
+          "f",
+          "[\"sessionQuestionId\"]",
+          "\"public\".\"session_questions\"",
+          "[\"id\"]",
+          "c",
+          "c"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "foreignKey.votes.votes_voterPlayerId_fkey",
+    "label": "Add foreign key \"votes_voterPlayerId_fkey\" on \"votes\"",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "foreignKey",
+        "name": "votes_voterPlayerId_fkey",
+        "table": "votes"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure FK \"votes_voterPlayerId_fkey\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "votes_voterPlayerId_fkey",
+          "public",
+          "\"public\".\"votes\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "FK \"votes_voterPlayerId_fkey\" on \"votes\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add FK \"votes_voterPlayerId_fkey\"",
+        "sql": "ALTER TABLE \"public\".\"votes\"\nADD CONSTRAINT \"votes_voterPlayerId_fkey\"\nFOREIGN KEY (\"voterPlayerId\")\nREFERENCES \"public\".\"players\" (\"id\")\nON DELETE RESTRICT\nON UPDATE CASCADE"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify FK \"votes_voterPlayerId_fkey\" exists with the planned columns, referenced table and actions",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb AND \"c\".\"confrelid\" = to_regclass($6) AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"confkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"confrelid\" AND key_attribute.attnum = key_column.attnum) = ($7)::jsonb AND \"c\".\"confdeltype\" = $8 AND \"c\".\"confupdtype\" = $9)) AS \"result\"",
+        "params": [
+          "votes_voterPlayerId_fkey",
+          "public",
+          "\"public\".\"votes\"",
+          "f",
+          "[\"voterPlayerId\"]",
+          "\"public\".\"players\"",
+          "[\"id\"]",
+          "r",
+          "c"
+        ]
+      }
+    ]
+  }
+]

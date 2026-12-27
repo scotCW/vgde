@@ -1,7 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { randomUUID } from "node:crypto";
-import { prisma } from "../db.js";
+import { db } from "../db.js";
 import { oidcEnabled, passwordLoginEnabled } from "../env.js";
 import { hashPassword, verifyPassword } from "./password.js";
 import { createAuthSession, destroyAuthSession } from "./session.js";
@@ -40,14 +40,17 @@ export default async function authRoutes(app: FastifyInstance) {
         }
         const { email, password, displayName } = body.data;
 
-        const existing = await prisma.user.findUnique({ where: { email } });
+        const existing = await db.orm.public.User.where({ email }).first();
         if (existing) {
           return reply.code(409).send({ error: "EMAIL_IN_USE" });
         }
 
         const passwordHash = await hashPassword(password);
-        const user = await prisma.user.create({
-          data: { id: randomUUID(), email, passwordHash, displayNameDefault: displayName },
+        const user = await db.orm.public.User.create({
+          id: randomUUID(),
+          email,
+          passwordHash,
+          displayNameDefault: displayName,
         });
 
         await createAuthSession(reply, env, user.id);
@@ -65,7 +68,7 @@ export default async function authRoutes(app: FastifyInstance) {
         }
         const { email, password } = body.data;
 
-        const user = await prisma.user.findUnique({ where: { email } });
+        const user = await db.orm.public.User.where({ email }).first();
         // Constant-shape response whether the account exists or not, to avoid
         // leaking which emails are registered; still verify a dummy hash so
         // the timing doesn't leak it either.

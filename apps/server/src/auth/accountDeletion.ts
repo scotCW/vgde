@@ -1,5 +1,5 @@
 import type { FastifyReply, FastifyRequest } from "fastify";
-import { prisma } from "../db.js";
+import { db } from "../db.js";
 import { GameError } from "../games/errors.js";
 import { destroyAuthSession } from "./session.js";
 
@@ -14,10 +14,10 @@ import { destroyAuthSession } from "./session.js";
  * and cardsWon (and everyone else's results) intact.
  */
 export async function deleteAccount(request: FastifyRequest, reply: FastifyReply, userId: string) {
-  const activeGame = await prisma.player.findFirst({
-    where: { userId, gameSession: { status: { not: "COMPLETED" } } },
-    include: { gameSession: { select: { joinCode: true } } },
-  });
+  const activeGame = await db.orm.public.Player.where({ userId })
+    .where((p) => p.gameSession.some((g) => g.status.neq("COMPLETED")))
+    .include("gameSession")
+    .first();
   if (activeGame) {
     throw new GameError(
       "ACTIVE_GAME",
@@ -26,6 +26,6 @@ export async function deleteAccount(request: FastifyRequest, reply: FastifyReply
     );
   }
 
-  await prisma.user.delete({ where: { id: userId } });
+  await db.orm.public.User.where({ id: userId }).deleteFirst();
   await destroyAuthSession(request, reply);
 }

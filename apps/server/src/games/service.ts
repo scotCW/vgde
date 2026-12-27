@@ -12,7 +12,8 @@ import {
   reconcileConfigForMode,
   type GameConfig,
 } from "@voting-game/shared";
-import { prisma } from "../db.js";
+import { or } from "@prisma/orm-postgres/orm-client";
+import { db, textArray } from "../db.js";
 import { GameError } from "./errors.js";
 import { rooms } from "./rooms.js";
 
@@ -22,8 +23,20 @@ import { rooms } from "./rooms.js";
  * particular host created — custom cards are private to their creator,
  * never mixed into anyone else's game or the public bank browse.
  */
-export function questionEligibilityWhere(hostUserId: string) {
-  return { OR: [{ createdByUserId: null }, { createdByUserId: hostUserId }] };
+export function eligibleQuestions(hostUserId: string | null) {
+  return db.orm.public.QuestionBank.where((q) =>
+    hostUserId === null
+      ? q.createdByUserId.isNull()
+      : or(q.createdByUserId.isNull(), q.createdByUserId.eq(hostUserId)),
+  );
+}
+
+/**
+ * Bank rows as the shared game engine expects them. text[] columns are
+ * typed nullable (see textArray), so normalise tags once here.
+ */
+export function withTags<Q extends { tags: readonly (string | null)[] | null }>(rows: readonly Q[]) {
+  return rows.map((q) => ({ ...q, tags: textArray(q.tags) }));
 }
 
 const MY_GAMES_LIMIT = 50;
@@ -35,19 +48,26 @@ const MY_GAMES_LIMIT = 50;
  * finished (to see the results again).
  */
 export async function listMyGames(userId: string) {
-  const players = await prisma.player.findMany({
-    where: { userId, hiddenFromMyGames: false },
-    include: { gameSession: { include: { _count: { select: { players: true } } } } },
-    orderBy: { gameSession: { createdAt: "desc" } },
-    take: MY_GAMES_LIMIT,
-  });
-  return players.map((p) => ({
-    joinCode: p.gameSession.joinCode,
-    status: p.gameSession.status,
-    isHost: p.gameSession.hostUserId === userId,
-    playerCount: p.gameSession._count.players,
-    createdAt: p.gameSession.createdAt,
-  }));
+  const players = await db.orm.public.Player.where({ userId, hiddenFromMyGames: false })
+    .include("gameSession", (g) => g.include("players", (p) => p.count()))
+    .orderBy((p) => p.gameSession.createdAt.desc())
+    .limit(MY_GAMES_LIMIT)
+    .all();
+  // gameSession is a required relation, so it's never actually null; the
+  // type allows it only because the include has a refinement callback.
+  return players.flatMap(({ gameSession: g }) =>
+    g
+      ? [
+          {
+            joinCode: g.joinCode,
+            status: g.status,
+            isHost: g.hostUserId === userId,
+            playerCount: g.players,
+            createdAt: g.createdAt,
+          },
+        ]
+      : [],
+  );
 }
 
 /**
@@ -60,19 +80,17 @@ export async function listMyGames(userId: string) {
  * disappearing on an unstarted lobby usually means it isn't going anywhere.
  */
 export async function hideGameFromMyList(joinCode: string, userId: string) {
-  const session = await prisma.gameSession.findUnique({ where: { joinCode } });
+  const session = await db.orm.public.GameSession.where({ joinCode }).first();
   if (!session) throw new GameError("SESSION_NOT_FOUND", "Session not found", 404);
-  const player = await prisma.player.findUnique({
-    where: { gameSessionId_userId: { gameSessionId: session.id, userId } },
-  });
+  const player = await db.orm.public.Player.where({ gameSessionId: session.id, userId }).first();
   if (!player) throw new GameError("NOT_A_PLAYER", "You are not a player in this session", 403);
 
-  await prisma.player.update({ where: { id: player.id }, data: { hiddenFromMyGames: true } });
+  await db.orm.public.Player.where({ id: player.id }).updateFirst({ hiddenFromMyGames: true });
 
   if (session.hostUserId === userId && session.status === "LOBBY") {
-    const othersCount = await prisma.player.count({
-      where: { gameSessionId: session.id, id: { not: player.id } },
-    });
+    const { othersCount } = await db.orm.public.Player.where({ gameSessionId: session.id })
+      .where((p) => p.id.neq(player.id))
+      .aggregate((a) => ({ othersCount: a.count() }));
     if (othersCount > 0) {
       rooms.broadcast(session.id, "host:removed_game", {});
     }
@@ -83,50 +101,48 @@ export async function createGameSession(hostUserId: string, hostDisplayName: str
   let joinCode = generateJoinCode();
   // Extremely unlikely to collide, but retry a few times just in case.
   for (let attempt = 0; attempt < 5; attempt++) {
-    const clash = await prisma.gameSession.findUnique({ where: { joinCode } });
+    const clash = await db.orm.public.GameSession.where({ joinCode }).first();
     if (!clash) break;
     joinCode = generateJoinCode();
   }
 
-  const session = await prisma.gameSession.create({
-    data: {
+  return db.transaction(async (tx) => {
+    const session = await tx.orm.public.GameSession.create({
       id: randomUUID(),
       joinCode,
       hostUserId,
       config: DEFAULT_CLASSIC_CONFIG,
-      players: {
-        create: {
-          id: randomUUID(),
-          userId: hostUserId,
-          displayName: hostDisplayName,
-          isConfigurator: true,
-        },
-      },
-    },
-    include: { players: true },
+    });
+    await tx.orm.public.Player.create({
+      id: randomUUID(),
+      gameSessionId: session.id,
+      userId: hostUserId,
+      displayName: hostDisplayName,
+      isConfigurator: true,
+    });
+    return session;
   });
-
-  return session;
 }
 
 export async function joinGameSession(joinCode: string, userId: string, displayName: string) {
-  const session = await prisma.gameSession.findUnique({ where: { joinCode } });
+  const session = await db.orm.public.GameSession.where({ joinCode }).first();
   if (!session) throw new GameError("SESSION_NOT_FOUND", "No session with that join code", 404);
   if (session.status !== "LOBBY") {
     throw new GameError("SESSION_ALREADY_STARTED", "This game has already started", 409);
   }
 
-  const existing = await prisma.player.findUnique({
-    where: { gameSessionId_userId: { gameSessionId: session.id, userId } },
-  });
+  const existing = await db.orm.public.Player.where({ gameSessionId: session.id, userId }).first();
   if (existing) return { session, player: existing };
 
   if (session.joinLocked) {
     throw new GameError("JOINING_LOCKED", "The host has locked this game to new players", 403);
   }
 
-  const player = await prisma.player.create({
-    data: { id: randomUUID(), gameSessionId: session.id, userId, displayName },
+  const player = await db.orm.public.Player.create({
+    id: randomUUID(),
+    gameSessionId: session.id,
+    userId,
+    displayName,
   });
 
   rooms.broadcast(session.id, "player:joined", {
@@ -143,7 +159,7 @@ export async function joinGameSession(joinCode: string, userId: string, displayN
  * exactly as before; it only blocks brand-new joins from this point on.
  */
 export async function setJoinLocked(sessionId: string, requesterUserId: string, locked: boolean) {
-  const session = await prisma.gameSession.findUnique({ where: { id: sessionId } });
+  const session = await db.orm.public.GameSession.first({ id: sessionId });
   if (!session) throw new GameError("SESSION_NOT_FOUND", "Session not found", 404);
   if (session.hostUserId !== requesterUserId) {
     throw new GameError("NOT_HOST", "Only the host can lock or unlock joining", 403);
@@ -152,7 +168,7 @@ export async function setJoinLocked(sessionId: string, requesterUserId: string, 
     throw new GameError("SESSION_ALREADY_STARTED", "Game already started", 409);
   }
 
-  await prisma.gameSession.update({ where: { id: sessionId }, data: { joinLocked: locked } });
+  await db.orm.public.GameSession.where({ id: sessionId }).updateFirst({ joinLocked: locked });
   rooms.broadcast(sessionId, "lobby:join_lock_changed", { locked });
 }
 
@@ -161,7 +177,7 @@ export async function updateGameConfig(
   requesterUserId: string,
   partialConfig: unknown,
 ): Promise<GameConfig> {
-  const session = await prisma.gameSession.findUnique({ where: { id: sessionId } });
+  const session = await db.orm.public.GameSession.first({ id: sessionId });
   if (!session) throw new GameError("SESSION_NOT_FOUND", "Session not found", 404);
   if (session.hostUserId !== requesterUserId) {
     throw new GameError("NOT_HOST", "Only the host can change the configuration", 403);
@@ -186,16 +202,13 @@ export async function updateGameConfig(
     throw new GameError("INVALID_CONFIG", parsed.error.issues.map((i) => i.message).join("; "));
   }
 
-  await prisma.gameSession.update({ where: { id: sessionId }, data: { config: parsed.data } });
+  await db.orm.public.GameSession.where({ id: sessionId }).updateFirst({ config: parsed.data });
   rooms.broadcast(sessionId, "config:updated", parsed.data);
   return parsed.data;
 }
 
 export async function startGameSession(sessionId: string, requesterUserId: string) {
-  const session = await prisma.gameSession.findUnique({
-    where: { id: sessionId },
-    include: { players: true },
-  });
+  const session = await db.orm.public.GameSession.include("players").first({ id: sessionId });
   if (!session) throw new GameError("SESSION_NOT_FOUND", "Session not found", 404);
   if (session.hostUserId !== requesterUserId) {
     throw new GameError("NOT_HOST", "Only the host can start the game", 403);
@@ -217,7 +230,7 @@ export async function startGameSession(sessionId: string, requesterUserId: strin
   const playerIds = session.players.map((p) => p.id);
 
   const bankQuestions = filterQuestionsByTags(
-    await prisma.questionBank.findMany({ where: questionEligibilityWhere(requesterUserId) }),
+    withTags(await eligibleQuestions(requesterUserId).all()),
     config.excludedTags,
   );
   const eligibleCount = bankQuestions.length;
@@ -247,34 +260,31 @@ export async function startGameSession(sessionId: string, requesterUserId: strin
     batchCount,
   );
 
-  await prisma.$transaction(async (tx) => {
-    await tx.sessionQuestion.createMany({
-      data: drawn.map((q, i) => ({
+  await db.transaction(async (tx) => {
+    await tx.orm.public.SessionQuestion.createAndCount(
+      drawn.map((q, i) => ({
         id: randomUUID(),
         gameSessionId: sessionId,
         questionId: q.id,
         text: q.text,
         orderIndex: i,
-        status: "VOTING",
+        status: "VOTING" as const,
       })),
-    });
+    );
 
     if (config.mode === "DECK_UNIQUE") {
       const deck = generateDeck(playerIds);
-      await tx.voteCard.createMany({
-        data: deck.map((c) => ({
+      await tx.orm.public.VoteCard.createAndCount(
+        deck.map((c) => ({
           id: randomUUID(),
           gameSessionId: sessionId,
           ownerPlayerId: c.ownerPlayerId,
           targetPlayerId: c.targetPlayerId,
         })),
-      });
+      );
     }
 
-    await tx.gameSession.update({
-      where: { id: sessionId },
-      data: { status: "VOTING", startedAt: new Date() },
-    });
+    await tx.orm.public.GameSession.where({ id: sessionId }).updateFirst({ status: "VOTING", startedAt: new Date() });
   });
 
   rooms.broadcast(sessionId, "game:started", { questionCount: drawn.length });

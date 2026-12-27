@@ -1,16 +1,16 @@
 import { GameConfigSchema } from "@voting-game/shared";
-import { prisma } from "../db.js";
+import { db, textArray } from "../db.js";
 import { GameError } from "./errors.js";
 import { rooms } from "./rooms.js";
 
 async function availableTags(): Promise<string[]> {
-  const rows = await prisma.questionBank.findMany({ select: { tags: true } });
-  return [...new Set(rows.flatMap((r) => r.tags))].sort();
+  const rows = await db.orm.public.QuestionBank.select("tags").all();
+  return [...new Set(rows.flatMap((r) => textArray(r.tags)))].sort();
 }
 
 /** Host delegates which question-bank tags to exclude to the table. */
 export async function openTagVote(sessionId: string, requesterUserId: string) {
-  const session = await prisma.gameSession.findUnique({ where: { id: sessionId } });
+  const session = await db.orm.public.GameSession.first({ id: sessionId });
   if (!session) throw new GameError("SESSION_NOT_FOUND", "Session not found", 404);
   if (session.hostUserId !== requesterUserId) {
     throw new GameError("NOT_HOST", "Only the host can start a category vote", 403);
@@ -22,17 +22,17 @@ export async function openTagVote(sessionId: string, requesterUserId: string) {
     throw new GameError("VOTE_IN_PROGRESS", "Only one lobby vote can run at a time", 409);
   }
 
-  await prisma.$transaction([
-    prisma.tagVote.deleteMany({ where: { gameSessionId: sessionId } }),
-    prisma.gameSession.update({ where: { id: sessionId }, data: { tagVoteOpen: true } }),
-  ]);
+  await db.transaction(async (tx) => {
+    await tx.orm.public.TagVote.where({ gameSessionId: sessionId }).deleteAll();
+    await tx.orm.public.GameSession.where({ id: sessionId }).updateFirst({ tagVoteOpen: true });
+  });
 
   rooms.broadcast(sessionId, "tagvote:opened", { candidates: await availableTags() });
 }
 
 /** Host can force an early resolution (e.g. someone's AFK) using whatever votes are in so far. */
 export async function closeTagVote(sessionId: string, requesterUserId: string) {
-  const session = await prisma.gameSession.findUnique({ where: { id: sessionId } });
+  const session = await db.orm.public.GameSession.first({ id: sessionId });
   if (!session) throw new GameError("SESSION_NOT_FOUND", "Session not found", 404);
   if (session.hostUserId !== requesterUserId) {
     throw new GameError("NOT_HOST", "Only the host can close a category vote", 403);
@@ -44,10 +44,7 @@ export async function closeTagVote(sessionId: string, requesterUserId: string) {
 }
 
 export async function submitTagVote(sessionId: string, voterPlayerId: string, excludedTags: string[]) {
-  const session = await prisma.gameSession.findUnique({
-    where: { id: sessionId },
-    include: { players: true },
-  });
+  const session = await db.orm.public.GameSession.include("players").first({ id: sessionId });
   if (!session) throw new GameError("SESSION_NOT_FOUND", "Session not found", 404);
   if (!session.tagVoteOpen) {
     throw new GameError("NO_TAG_VOTE", "There's no category vote in progress", 409);
@@ -61,13 +58,15 @@ export async function submitTagVote(sessionId: string, voterPlayerId: string, ex
     throw new GameError("INVALID_TAG", "Not a valid question category", 422);
   }
 
-  await prisma.tagVote.upsert({
-    where: { gameSessionId_voterPlayerId: { gameSessionId: sessionId, voterPlayerId } },
+  await db.orm.public.TagVote.upsert({
     create: { gameSessionId: sessionId, voterPlayerId, excludedTags: deduped },
     update: { excludedTags: deduped },
+    conflictOn: ["gameSessionId", "voterPlayerId"],
   });
 
-  const submitted = await prisma.tagVote.count({ where: { gameSessionId: sessionId } });
+  const { submitted } = await db.orm.public.TagVote.where({ gameSessionId: sessionId }).aggregate((a) => ({
+    submitted: a.count(),
+  }));
   rooms.broadcast(sessionId, "tagvote:progress", { submitted, total: session.players.length });
 
   if (submitted >= session.players.length) {
@@ -83,20 +82,17 @@ export async function submitTagVote(sessionId: string, voterPlayerId: string, ex
  * being allowed elsewhere in the app.
  */
 async function resolveTagVote(sessionId: string) {
-  const session = await prisma.gameSession.findUnique({ where: { id: sessionId } });
+  const session = await db.orm.public.GameSession.first({ id: sessionId });
   if (!session || !session.tagVoteOpen) return;
 
-  const votes = await prisma.tagVote.findMany({ where: { gameSessionId: sessionId } });
-  const excludedTags = [...new Set(votes.flatMap((v) => v.excludedTags))].sort();
+  const votes = await db.orm.public.TagVote.where({ gameSessionId: sessionId }).all();
+  const excludedTags = [...new Set(votes.flatMap((v) => textArray(v.excludedTags)))].sort();
 
   const currentConfig = GameConfigSchema.parse(session.config);
   const nextConfig = GameConfigSchema.parse({ ...currentConfig, excludedTags });
 
-  await prisma.gameSession.update({
-    where: { id: sessionId },
-    data: { config: nextConfig, tagVoteOpen: false },
-  });
-  await prisma.tagVote.deleteMany({ where: { gameSessionId: sessionId } });
+  await db.orm.public.GameSession.where({ id: sessionId }).updateFirst({ config: nextConfig, tagVoteOpen: false });
+  await db.orm.public.TagVote.where({ gameSessionId: sessionId }).deleteAll();
 
   rooms.broadcast(sessionId, "tagvote:resolved", { excludedTags });
 }

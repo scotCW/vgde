@@ -8,10 +8,10 @@ import {
   tallyVotes,
   type CastVote,
 } from "@voting-game/shared";
-import { prisma } from "../db.js";
+import { db } from "../db.js";
 import { GameError } from "./errors.js";
 import { rooms } from "./rooms.js";
-import { questionEligibilityWhere } from "./service.js";
+import { eligibleQuestions, withTags } from "./service.js";
 
 /**
  * Called after every vote is recorded. If every currently-open question in
@@ -20,20 +20,17 @@ import { questionEligibilityWhere } from "./service.js";
  * nothing happens until the whole batch is in.
  */
 export async function finalizeBatchIfComplete(sessionId: string) {
-  const session = await prisma.gameSession.findUnique({
-    where: { id: sessionId },
-    include: { players: true },
-  });
+  const session = await db.orm.public.GameSession.include("players").first({ id: sessionId });
   if (!session) return;
 
-  const votingQuestions = await prisma.sessionQuestion.findMany({
-    where: { gameSessionId: sessionId, status: "VOTING" },
-  });
+  const votingQuestions = await db.orm.public.SessionQuestion.where({ gameSessionId: sessionId, status: "VOTING" }).all();
   if (votingQuestions.length === 0) return;
 
   const playerCount = session.players.length;
   for (const q of votingQuestions) {
-    const voteCount = await prisma.vote.count({ where: { sessionQuestionId: q.id } });
+    const { voteCount } = await db.orm.public.Vote.where({ sessionQuestionId: q.id }).aggregate((a) => ({
+      voteCount: a.count(),
+    }));
     if (voteCount < playerCount) return; // batch still in progress
   }
 
@@ -55,7 +52,7 @@ export async function finalizeQuestion(
   sessionId: string,
   config: ReturnType<typeof GameConfigSchema.parse>,
 ) {
-  const votes = await prisma.vote.findMany({ where: { sessionQuestionId } });
+  const votes = await db.orm.public.Vote.where({ sessionQuestionId }).all();
   const castVotes: CastVote[] = votes.map((v) => ({
     voterPlayerId: v.voterPlayerId,
     targetPlayerId: v.targetPlayerId,
@@ -65,24 +62,17 @@ export async function finalizeQuestion(
   const outcome = resolveTie(topPlayerIds, config.tieBreak);
 
   if (outcome.needsRunoff) {
-    const question = await prisma.sessionQuestion.findUniqueOrThrow({
-      where: { id: sessionQuestionId },
-    });
+    const question = await db.orm.public.SessionQuestion.firstOrThrow({ id: sessionQuestionId });
     const tieBreakRoundId = randomUUID();
-    await prisma.$transaction([
-      prisma.tieBreakRound.create({
-        data: {
-          id: tieBreakRoundId,
-          sessionQuestionId,
-          roundIndex: 0,
-          candidatePlayerIds: outcome.candidates,
-        },
-      }),
-      prisma.sessionQuestion.update({
-        where: { id: sessionQuestionId },
-        data: { status: "TIE_BREAK" },
-      }),
-    ]);
+    await db.transaction(async (tx) => {
+      await tx.orm.public.TieBreakRound.create({
+        id: tieBreakRoundId,
+        sessionQuestionId,
+        roundIndex: 0,
+        candidatePlayerIds: outcome.candidates,
+      });
+      await tx.orm.public.SessionQuestion.where({ id: sessionQuestionId }).updateFirst({ status: "TIE_BREAK" });
+    });
     rooms.broadcast(sessionId, "tiebreak:started", {
       sessionQuestionId,
       tieBreakRoundId,
@@ -103,20 +93,18 @@ export async function applyResolvedQuestion(
 ) {
   const revealNow = config.revealMode === "ALL_AT_ONCE";
 
-  await prisma.$transaction(async (tx) => {
+  await db.transaction(async (tx) => {
     if (winnerPlayerId) {
-      await tx.player.update({
-        where: { id: winnerPlayerId },
-        data: { cardsWon: { increment: 1 } },
-      });
+      // Incremented in SQL, not read-modify-write, so concurrent resolutions
+      // can't lose a card.
+      await tx.orm.public.Player.where({ id: winnerPlayerId }).updateFirst((p, { fns }) => ({
+        cardsWon: fns.raw`${p.cardsWon} + 1`.returns("pg/int4@1"),
+      }));
     }
-    await tx.sessionQuestion.update({
-      where: { id: sessionQuestionId },
-      data: {
-        winnerPlayerId,
-        status: revealNow ? "REVEALED" : "TALLIED",
-        revealedAt: revealNow ? new Date() : null,
-      },
+    await tx.orm.public.SessionQuestion.where({ id: sessionQuestionId }).updateFirst({
+      winnerPlayerId,
+      status: revealNow ? "REVEALED" : "TALLIED",
+      revealedAt: revealNow ? new Date() : null,
     });
   });
 
@@ -126,10 +114,7 @@ export async function applyResolvedQuestion(
 }
 
 async function broadcastReveal(sessionQuestionId: string, sessionId: string) {
-  const sq = await prisma.sessionQuestion.findUnique({
-    where: { id: sessionQuestionId },
-    include: { votes: true },
-  });
+  const sq = await db.orm.public.SessionQuestion.include("votes").first({ id: sessionQuestionId });
   if (!sq) return;
 
   const castVotes: CastVote[] = sq.votes.map((v) => ({
@@ -150,22 +135,18 @@ async function broadcastReveal(sessionQuestionId: string, sessionId: string) {
 
 /** Host-triggered reveal for ONE_AT_A_TIME_SYNCED: shows the next tallied question to everyone at once. */
 export async function revealNextQuestion(sessionId: string, requesterUserId: string) {
-  const session = await prisma.gameSession.findUnique({ where: { id: sessionId } });
+  const session = await db.orm.public.GameSession.first({ id: sessionId });
   if (!session) throw new GameError("SESSION_NOT_FOUND", "Session not found", 404);
   if (session.hostUserId !== requesterUserId) {
     throw new GameError("NOT_HOST", "Only the host can reveal the next question", 403);
   }
 
-  const next = await prisma.sessionQuestion.findFirst({
-    where: { gameSessionId: sessionId, status: "TALLIED" },
-    orderBy: { orderIndex: "asc" },
-  });
+  const next = await db.orm.public.SessionQuestion.where({ gameSessionId: sessionId, status: "TALLIED" })
+    .orderBy((q) => q.orderIndex.asc())
+    .first();
   if (!next) throw new GameError("NOTHING_TO_REVEAL", "Nothing is waiting to be revealed", 409);
 
-  await prisma.sessionQuestion.update({
-    where: { id: next.id },
-    data: { status: "REVEALED", revealedAt: new Date() },
-  });
+  await db.orm.public.SessionQuestion.where({ id: next.id }).updateFirst({ status: "REVEALED", revealedAt: new Date() });
   await broadcastReveal(next.id, sessionId);
   await maybeAdvanceBatch(sessionId);
 }
@@ -177,22 +158,18 @@ export async function revealNextQuestion(sessionId: string, requesterUserId: str
  * or end the game.
  */
 export async function maybeAdvanceBatch(sessionId: string) {
-  const pending = await prisma.sessionQuestion.count({
-    where: { gameSessionId: sessionId, status: { in: ["VOTING", "TIE_BREAK"] } },
-  });
+  const { pending } = await db.orm.public.SessionQuestion.where({ gameSessionId: sessionId })
+    .where((q) => q.status.in(["VOTING", "TIE_BREAK"]))
+    .aggregate((a) => ({ pending: a.count() }));
   if (pending > 0) return;
 
-  const session = await prisma.gameSession.findUnique({
-    where: { id: sessionId },
-    include: { players: true },
-  });
+  const session = await db.orm.public.GameSession.include("players").first({ id: sessionId });
   if (!session) return;
   const config = GameConfigSchema.parse(session.config);
 
   if (config.revealMode === "ONE_AT_A_TIME_SYNCED") {
-    const stillTallied = await prisma.sessionQuestion.count({
-      where: { gameSessionId: sessionId, status: "TALLIED" },
-    });
+    const { stillTallied } = await db.orm.public.SessionQuestion.where({ gameSessionId: sessionId, status: "TALLIED" })
+      .aggregate((a) => ({ stillTallied: a.count() }));
     if (stillTallied > 0) {
       rooms.broadcast(sessionId, "batch:ready_to_reveal", {});
       return; // waiting on the host to click through reveals
@@ -211,10 +188,7 @@ export async function maybeAdvanceBatch(sessionId: string) {
   }
 
   const usedQuestionIds = (
-    await prisma.sessionQuestion.findMany({
-      where: { gameSessionId: sessionId },
-      select: { questionId: true },
-    })
+    await db.orm.public.SessionQuestion.where({ gameSessionId: sessionId }).select("questionId").all()
   )
     .map((q) => q.questionId)
     .filter((id): id is string => id !== null);
@@ -222,11 +196,8 @@ export async function maybeAdvanceBatch(sessionId: string) {
   // hostUserId only ever goes null on a COMPLETED session (account
   // deletion is blocked while hosting a non-completed one) — a batch is
   // only ever advanced mid-game, so it's still a real user here.
-  const eligibility = session.hostUserId
-    ? questionEligibilityWhere(session.hostUserId)
-    : { createdByUserId: null };
   const remainingBank = filterQuestionsByTags(
-    await prisma.questionBank.findMany({ where: { id: { notIn: usedQuestionIds }, ...eligibility } }),
+    withTags(await eligibleQuestions(session.hostUserId).where((q) => q.id.notIn(usedQuestionIds)).all()),
     config.excludedTags,
   );
   const batchSize = Math.min(config.batchSize ?? 5, remainingBank.length);
@@ -245,16 +216,16 @@ export async function maybeAdvanceBatch(sessionId: string) {
     batchSize,
   );
   const startIndex = usedQuestionIds.length;
-  await prisma.sessionQuestion.createMany({
-    data: drawn.map((q, i) => ({
+  await db.orm.public.SessionQuestion.createAndCount(
+    drawn.map((q, i) => ({
       id: randomUUID(),
       gameSessionId: sessionId,
       questionId: q.id,
       text: q.text,
       orderIndex: startIndex + i,
-      status: "VOTING",
+      status: "VOTING" as const,
     })),
-  });
+  );
   rooms.broadcast(sessionId, "batch:started", { questionCount: drawn.length });
 }
 
@@ -263,10 +234,7 @@ async function completeGame(
   players: { id: string; displayName: string; cardsWon: number }[],
   leaders: string[] = [],
 ) {
-  await prisma.gameSession.update({
-    where: { id: sessionId },
-    data: { status: "COMPLETED", completedAt: new Date() },
-  });
+  await db.orm.public.GameSession.where({ id: sessionId }).updateFirst({ status: "COMPLETED", completedAt: new Date() });
   const finalLeaders =
     leaders.length > 0
       ? leaders

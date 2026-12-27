@@ -1,7 +1,8 @@
 import type { FastifyInstance, FastifyReply } from "fastify";
 import { z, type ZodType } from "zod";
 import { GameModeSchema } from "@voting-game/shared";
-import { prisma } from "../db.js";
+import { or } from "@prisma/orm-postgres/orm-client";
+import { db, textArray } from "../db.js";
 import { requireAuth } from "../auth/plugin.js";
 import { GameError } from "./errors.js";
 import {
@@ -9,7 +10,7 @@ import {
   hideGameFromMyList,
   joinGameSession,
   listMyGames,
-  questionEligibilityWhere,
+  eligibleQuestions,
   setJoinLocked,
   startGameSession,
   updateGameConfig,
@@ -70,11 +71,9 @@ function parseBody<S extends ZodType>(reply: FastifyReply, schema: S, body: unkn
 }
 
 async function loadSessionAndPlayer(joinCode: string, userId: string) {
-  const session = await prisma.gameSession.findUnique({ where: { joinCode } });
+  const session = await db.orm.public.GameSession.where({ joinCode }).first();
   if (!session) throw new GameError("SESSION_NOT_FOUND", "Session not found", 404);
-  const player = await prisma.player.findUnique({
-    where: { gameSessionId_userId: { gameSessionId: session.id, userId } },
-  });
+  const player = await db.orm.public.Player.where({ gameSessionId: session.id, userId }).first();
   if (!player) throw new GameError("NOT_A_PLAYER", "You are not a player in this session", 403);
   return { session, player };
 }
@@ -84,15 +83,12 @@ export default async function gameRoutes(app: FastifyInstance) {
 
   // Every read here is scoped to "the built-in bank, plus my own custom
   // cards" — custom cards are private to their creator (see
-  // questionEligibilityWhere), so this is the same eligibility a game this
+  // eligibleQuestions), so this is the same eligibility a game this
   // user hosts would actually draw from.
 
   app.get("/questions/tags", async (request, reply) => {
-    const rows = await prisma.questionBank.findMany({
-      where: questionEligibilityWhere(request.user!.id),
-      select: { tags: true },
-    });
-    const tags = [...new Set(rows.flatMap((r) => r.tags))].sort();
+    const rows = await eligibleQuestions(request.user!.id).select("tags").all();
+    const tags = [...new Set(rows.flatMap((r) => textArray(r.tags)))].sort();
     return reply.send({ tags });
   });
 
@@ -101,11 +97,8 @@ export default async function gameRoutes(app: FastifyInstance) {
   // filterQuestionsByTags used server-side, so the "not enough questions"
   // warning matches what starting the game will actually enforce.
   app.get("/questions/bank-summary", async (request, reply) => {
-    const rows = await prisma.questionBank.findMany({
-      where: questionEligibilityWhere(request.user!.id),
-      select: { id: true, tags: true },
-    });
-    return reply.send(rows);
+    const rows = await eligibleQuestions(request.user!.id).select("id", "tags").all();
+    return reply.send(rows.map((r) => ({ id: r.id, tags: textArray(r.tags) })));
   });
 
   // Full text, for browsing the bank outside of any game session. Paginated
@@ -117,22 +110,28 @@ export default async function gameRoutes(app: FastifyInstance) {
     if (query === null) return;
     const { search, tags, limit, offset } = query;
 
-    const where = {
-      ...questionEligibilityWhere(request.user!.id),
-      ...(search ? { text: { contains: search, mode: "insensitive" as const } } : {}),
-      ...(tags.length > 0 ? { tags: { hasSome: tags } } : {}),
-    };
+    // LIKE wildcards in the search box are matched literally.
+    const pattern = search ? `%${search.replace(/[\\%_]/g, (c) => `\\${c}`)}%` : null;
+    const matching = eligibleQuestions(request.user!.id)
+      .with((q) => (pattern ? q.where((r) => r.text.ilike(pattern)) : q))
+      // Any-of-these-tags match. The ORM has no array-overlap filter, so
+      // each tag is a bound `$n = ANY(tags)` check, OR-ed together.
+      .with((q) =>
+        tags.length > 0
+          ? q.where((r, { fns }) => or(...tags.map((t) => fns.raw`${t} = ANY(${r.tags})`.returns("pg/bool@1"))))
+          : q,
+      );
 
-    const [items, total] = await Promise.all([
-      prisma.questionBank.findMany({
-        where,
-        select: { id: true, text: true, tags: true },
-        orderBy: { text: "asc" },
-        skip: offset,
-        take: limit,
-      }),
-      prisma.questionBank.count({ where }),
+    const [rows, { total }] = await Promise.all([
+      matching
+        .select("id", "text", "tags")
+        .orderBy((r) => r.text.asc())
+        .offset(offset)
+        .limit(limit)
+        .all(),
+      matching.aggregate((a) => ({ total: a.count() })),
     ]);
+    const items = rows.map((r) => ({ ...r, tags: textArray(r.tags) }));
 
     return reply.send({ items, total, limit, offset });
   });

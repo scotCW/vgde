@@ -7,7 +7,7 @@ import {
   type CastVote,
   type GameMode,
 } from "@voting-game/shared";
-import { prisma } from "../db.js";
+import { db } from "../db.js";
 import { GameError } from "./errors.js";
 import { rooms } from "./rooms.js";
 
@@ -15,7 +15,7 @@ const MODE_CANDIDATES = GameModeSchema.options;
 
 /** Host delegates the CLASSIC_COUNT / DECK_UNIQUE / FIRST_TO_N_CARDS choice to the table. */
 export async function openModeVote(sessionId: string, requesterUserId: string) {
-  const session = await prisma.gameSession.findUnique({ where: { id: sessionId } });
+  const session = await db.orm.public.GameSession.first({ id: sessionId });
   if (!session) throw new GameError("SESSION_NOT_FOUND", "Session not found", 404);
   if (session.hostUserId !== requesterUserId) {
     throw new GameError("NOT_HOST", "Only the host can start a mode vote", 403);
@@ -27,17 +27,17 @@ export async function openModeVote(sessionId: string, requesterUserId: string) {
     throw new GameError("VOTE_IN_PROGRESS", "Only one lobby vote can run at a time", 409);
   }
 
-  await prisma.$transaction([
-    prisma.modeVote.deleteMany({ where: { gameSessionId: sessionId } }),
-    prisma.gameSession.update({ where: { id: sessionId }, data: { modeVoteOpen: true } }),
-  ]);
+  await db.transaction(async (tx) => {
+    await tx.orm.public.ModeVote.where({ gameSessionId: sessionId }).deleteAll();
+    await tx.orm.public.GameSession.where({ id: sessionId }).updateFirst({ modeVoteOpen: true });
+  });
 
   rooms.broadcast(sessionId, "modevote:opened", { candidates: MODE_CANDIDATES });
 }
 
 /** Host can force an early resolution (e.g. someone's AFK) using whatever votes are in so far. */
 export async function closeModeVote(sessionId: string, requesterUserId: string) {
-  const session = await prisma.gameSession.findUnique({ where: { id: sessionId } });
+  const session = await db.orm.public.GameSession.first({ id: sessionId });
   if (!session) throw new GameError("SESSION_NOT_FOUND", "Session not found", 404);
   if (session.hostUserId !== requesterUserId) {
     throw new GameError("NOT_HOST", "Only the host can close a mode vote", 403);
@@ -49,10 +49,7 @@ export async function closeModeVote(sessionId: string, requesterUserId: string) 
 }
 
 export async function submitModeVote(sessionId: string, voterPlayerId: string, mode: GameMode | null) {
-  const session = await prisma.gameSession.findUnique({
-    where: { id: sessionId },
-    include: { players: true },
-  });
+  const session = await db.orm.public.GameSession.include("players").first({ id: sessionId });
   if (!session) throw new GameError("SESSION_NOT_FOUND", "Session not found", 404);
   if (!session.modeVoteOpen) {
     throw new GameError("NO_MODE_VOTE", "There's no mode vote in progress", 409);
@@ -63,13 +60,15 @@ export async function submitModeVote(sessionId: string, voterPlayerId: string, m
     throw new GameError("INVALID_MODE", "Not a valid game mode", 422);
   }
 
-  await prisma.modeVote.upsert({
-    where: { gameSessionId_voterPlayerId: { gameSessionId: sessionId, voterPlayerId } },
+  await db.orm.public.ModeVote.upsert({
     create: { gameSessionId: sessionId, voterPlayerId, mode },
     update: { mode },
+    conflictOn: ["gameSessionId", "voterPlayerId"],
   });
 
-  const submitted = await prisma.modeVote.count({ where: { gameSessionId: sessionId } });
+  const { submitted } = await db.orm.public.ModeVote.where({ gameSessionId: sessionId }).aggregate((a) => ({
+    submitted: a.count(),
+  }));
   rooms.broadcast(sessionId, "modevote:progress", { submitted, total: session.players.length });
 
   if (submitted >= session.players.length) {
@@ -78,10 +77,10 @@ export async function submitModeVote(sessionId: string, voterPlayerId: string, m
 }
 
 async function resolveModeVote(sessionId: string) {
-  const session = await prisma.gameSession.findUnique({ where: { id: sessionId } });
+  const session = await db.orm.public.GameSession.first({ id: sessionId });
   if (!session || !session.modeVoteOpen) return;
 
-  const votes = await prisma.modeVote.findMany({ where: { gameSessionId: sessionId } });
+  const votes = await db.orm.public.ModeVote.where({ gameSessionId: sessionId }).all();
   const castVotes: CastVote[] = votes.map((v) => ({
     voterPlayerId: v.voterPlayerId,
     targetPlayerId: v.mode,
@@ -99,15 +98,12 @@ async function resolveModeVote(sessionId: string) {
     const nextConfig = GameConfigSchema.parse(
       reconcileConfigForMode({ ...currentConfig, mode: winningMode }),
     );
-    await prisma.gameSession.update({
-      where: { id: sessionId },
-      data: { config: nextConfig, modeVoteOpen: false },
-    });
+    await db.orm.public.GameSession.where({ id: sessionId }).updateFirst({ config: nextConfig, modeVoteOpen: false });
   } else {
-    await prisma.gameSession.update({ where: { id: sessionId }, data: { modeVoteOpen: false } });
+    await db.orm.public.GameSession.where({ id: sessionId }).updateFirst({ modeVoteOpen: false });
   }
 
-  await prisma.modeVote.deleteMany({ where: { gameSessionId: sessionId } });
+  await db.orm.public.ModeVote.where({ gameSessionId: sessionId }).deleteAll();
 
   rooms.broadcast(sessionId, "modevote:resolved", {
     mode: winningMode,

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { prisma } from "../db.js";
+import { db, textArray } from "../db.js";
 import { GameError } from "./errors.js";
 
 export const CUSTOM_CARD_TEXT_MAX = 500;
@@ -12,28 +12,30 @@ function normalizeTags(tags: string[]): string[] {
   return [...new Set(tags.map((t) => t.trim().toLowerCase()).filter(Boolean))];
 }
 
+function toCard<C extends { tags: readonly (string | null)[] | null }>(card: C) {
+  return { ...card, tags: textArray(card.tags) };
+}
+
 export async function listMyCustomCards(userId: string) {
-  return prisma.questionBank.findMany({
-    where: { createdByUserId: userId },
-    select: { id: true, text: true, tags: true, createdAt: true },
-    orderBy: { createdAt: "desc" },
-  });
+  const cards = await db.orm.public.QuestionBank.where({ createdByUserId: userId })
+    .select("id", "text", "tags", "createdAt")
+    .orderBy((q) => q.createdAt.desc())
+    .all();
+  return cards.map(toCard);
 }
 
 export async function createCustomCard(userId: string, text: string, tags: string[]) {
-  return prisma.questionBank.create({
-    data: {
-      id: randomUUID(),
-      text: text.trim(),
-      tags: normalizeTags(tags),
-      createdByUserId: userId,
-    },
-    select: { id: true, text: true, tags: true, createdAt: true },
+  const card = await db.orm.public.QuestionBank.select("id", "text", "tags", "createdAt").create({
+    id: randomUUID(),
+    text: text.trim(),
+    tags: normalizeTags(tags),
+    createdByUserId: userId,
   });
+  return toCard(card);
 }
 
 async function requireOwnedCard(userId: string, cardId: string) {
-  const card = await prisma.questionBank.findUnique({ where: { id: cardId } });
+  const card = await db.orm.public.QuestionBank.first({ id: cardId });
   if (!card || card.createdByUserId !== userId) {
     // Same 404 whether it doesn't exist or belongs to someone else —
     // custom cards are private, so their existence shouldn't leak either.
@@ -44,16 +46,16 @@ async function requireOwnedCard(userId: string, cardId: string) {
 
 export async function updateCustomCard(userId: string, cardId: string, text: string, tags: string[]) {
   await requireOwnedCard(userId, cardId);
-  return prisma.questionBank.update({
-    where: { id: cardId },
-    data: { text: text.trim(), tags: normalizeTags(tags) },
-    select: { id: true, text: true, tags: true, createdAt: true },
-  });
+  const card = await db.orm.public.QuestionBank.where({ id: cardId })
+    .select("id", "text", "tags", "createdAt")
+    .updateFirst({ text: text.trim(), tags: normalizeTags(tags) });
+  if (!card) throw new GameError("CARD_NOT_FOUND", "No custom card with that id", 404);
+  return toCard(card);
 }
 
 export async function deleteCustomCard(userId: string, cardId: string) {
   await requireOwnedCard(userId, cardId);
-  await prisma.questionBank.delete({ where: { id: cardId } });
+  await db.orm.public.QuestionBank.where({ id: cardId }).deleteFirst();
 }
 
 /**
@@ -63,12 +65,11 @@ export async function deleteCustomCard(userId: string, cardId: string) {
  * designated host who happens to hold the only copy of it.
  */
 export async function exportMyCustomCards(userId: string) {
-  const cards = await prisma.questionBank.findMany({
-    where: { createdByUserId: userId },
-    select: { text: true, tags: true },
-    orderBy: { createdAt: "asc" },
-  });
-  return { version: CUSTOM_CARD_EXPORT_VERSION, cards };
+  const cards = await db.orm.public.QuestionBank.where({ createdByUserId: userId })
+    .select("text", "tags")
+    .orderBy((q) => q.createdAt.asc())
+    .all();
+  return { version: CUSTOM_CARD_EXPORT_VERSION, cards: cards.map(toCard) };
 }
 
 /**
@@ -79,9 +80,7 @@ export async function exportMyCustomCards(userId: string) {
  */
 export async function importCustomCards(userId: string, cards: { text: string; tags: string[] }[]) {
   const existing = new Set(
-    (await prisma.questionBank.findMany({ where: { createdByUserId: userId }, select: { text: true } })).map(
-      (c) => c.text,
-    ),
+    (await db.orm.public.QuestionBank.where({ createdByUserId: userId }).select("text").all()).map((c) => c.text),
   );
 
   const seenInThisImport = new Set<string>();
@@ -95,9 +94,9 @@ export async function importCustomCards(userId: string, cards: { text: string; t
     });
 
   if (toCreate.length > 0) {
-    await prisma.questionBank.createMany({
-      data: toCreate.map((c) => ({ id: randomUUID(), text: c.text, tags: c.tags, createdByUserId: userId })),
-    });
+    await db.orm.public.QuestionBank.createAndCount(
+      toCreate.map((c) => ({ id: randomUUID(), text: c.text, tags: c.tags, createdByUserId: userId })),
+    );
   }
 
   return { imported: toCreate.length, skipped: cards.length - toCreate.length };

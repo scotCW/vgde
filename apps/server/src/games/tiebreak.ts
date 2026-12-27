@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { GameConfigSchema, resolveRunoffTally, type CastVote } from "@voting-game/shared";
-import { prisma } from "../db.js";
+import { db, textArray } from "../db.js";
 import { GameError } from "./errors.js";
 import { rooms } from "./rooms.js";
 import { applyResolvedQuestion, maybeAdvanceBatch } from "./reveal.js";
@@ -16,10 +16,7 @@ export async function submitTieBreakVote(
   voterPlayerId: string,
   targetPlayerId: string | null,
 ) {
-  const round = await prisma.tieBreakRound.findUnique({
-    where: { id: tieBreakRoundId },
-    include: { sessionQuestion: true },
-  });
+  const round = await db.orm.public.TieBreakRound.include("sessionQuestion").first({ id: tieBreakRoundId });
   if (!round || round.sessionQuestion.gameSessionId !== sessionId) {
     throw new GameError("TIEBREAK_NOT_FOUND", "Tie-break round not found", 404);
   }
@@ -27,7 +24,7 @@ export async function submitTieBreakVote(
     throw new GameError("TIEBREAK_ALREADY_RESOLVED", "This tie-break has already resolved", 409);
   }
 
-  if (targetPlayerId !== null && !round.candidatePlayerIds.includes(targetPlayerId)) {
+  if (targetPlayerId !== null && !textArray(round.candidatePlayerIds).includes(targetPlayerId)) {
     throw new GameError(
       "INVALID_TIEBREAK_TARGET",
       "You can only vote for one of the tied candidates",
@@ -35,25 +32,24 @@ export async function submitTieBreakVote(
     );
   }
 
-  const session = await prisma.gameSession.findUnique({
-    where: { id: sessionId },
-    include: { players: true },
-  });
+  const session = await db.orm.public.GameSession.include("players").first({ id: sessionId });
   if (!session) throw new GameError("SESSION_NOT_FOUND", "Session not found", 404);
   if (!session.players.some((p) => p.id === voterPlayerId)) {
     throw new GameError("NOT_A_PLAYER", "You are not a player in this session", 403);
   }
 
-  await prisma.tieBreakVote.upsert({
-    where: { tieBreakRoundId_voterPlayerId: { tieBreakRoundId, voterPlayerId } },
+  await db.orm.public.TieBreakVote.upsert({
     create: { id: randomUUID(), tieBreakRoundId, voterPlayerId, targetPlayerId },
     update: { targetPlayerId },
+    conflictOn: ["tieBreakRoundId", "voterPlayerId"],
   });
 
-  const voteCount = await prisma.tieBreakVote.count({ where: { tieBreakRoundId } });
+  const { voteCount } = await db.orm.public.TieBreakVote.where({ tieBreakRoundId }).aggregate((a) => ({
+    voteCount: a.count(),
+  }));
   if (voteCount < session.players.length) return; // still waiting on other players
 
-  const votes = await prisma.tieBreakVote.findMany({ where: { tieBreakRoundId } });
+  const votes = await db.orm.public.TieBreakVote.where({ tieBreakRoundId }).all();
   const castVotes: CastVote[] = votes.map((v) => ({
     voterPlayerId: v.voterPlayerId,
     targetPlayerId: v.targetPlayerId,
@@ -64,10 +60,7 @@ export async function submitTieBreakVote(
   const runoffFallback = config.tieBreak.runoffFallback ?? "NO_AWARD";
   const { winnerPlayerId } = resolveRunoffTally(castVotes, runoffFallback);
 
-  await prisma.tieBreakRound.update({
-    where: { id: tieBreakRoundId },
-    data: { resolved: true, winnerPlayerId },
-  });
+  await db.orm.public.TieBreakRound.where({ id: tieBreakRoundId }).updateFirst({ resolved: true, winnerPlayerId });
 
   rooms.broadcast(sessionId, "tiebreak:resolved", {
     sessionQuestionId: round.sessionQuestionId,

@@ -99,12 +99,12 @@ docker compose up -d db
 ```
 
 If you don't want Docker for local dev, point `DATABASE_URL` in `.env` at
-any Postgres 14+ instance you already have.
+any Postgres 18 instance you already have.
 
 Then, from `apps/server`:
 
 ```bash
-npm run prisma:migrate   # creates the initial migration + applies it
+npm run db:migrate        # applies migrations/ to the database
 npm run seed              # loads the question bank (idempotent)
 npm run dev                # starts the API on :3000
 ```
@@ -129,10 +129,11 @@ The Prisma CLI loads a `.env` next to `apps/server/package.json` (via
 apps/server/.env`. The Node process itself needs the same thing — `npm run
 dev` (via `tsx`) doesn't auto-load `.env`.
 
-The Prisma client is generated into `apps/server/src/generated/` (not
-committed). `npm run build` regenerates it; after changing
-`schema.prisma` in dev, run `npm run prisma:generate` too, since
-`prisma migrate dev` no longer does it for you.
+After changing `apps/server/prisma/schema.prisma`, run `npm run
+contract:emit` (rewrites `src/prisma/contract.*`, which the app is typed
+and built from) and then `npm run migration:plan -- --name <what-changed>`
+to write the migration; commit both. Containers apply pending migrations
+on start.
 
 ### Running the test suite
 
@@ -164,6 +165,18 @@ The database is Postgres 18. An existing install still on Postgres 16
 won't start after pulling this change until you dump and restore its
 data; see
 [Upgrading Postgres to a new major version](https://github.com/scotCW/vgde/wiki/Updating-a-Deployment#upgrading-postgres-to-a-new-major-version-eg-16--18).
+
+Images from the Prisma 8 upgrade on track migrations differently. A
+database created by an earlier image needs signing once, after pulling
+and before starting the new one — otherwise the app exits at start with
+`type "GameStatus" already exists` (nothing is changed):
+
+```bash
+docker compose run --rm --entrypoint npx app prisma db sign --no-advance-ref
+```
+
+It only checks that the tables match and records that; it never alters
+them. A brand-new database needs nothing.
 
 ### Deployment guides by auth mode
 

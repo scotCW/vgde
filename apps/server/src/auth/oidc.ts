@@ -1,7 +1,7 @@
 import * as client from "openid-client";
 import { randomUUID } from "node:crypto";
 import type { FastifyReply, FastifyRequest } from "fastify";
-import { prisma } from "../db.js";
+import { db } from "../db.js";
 import type { Env } from "../env.js";
 import { createAuthSession } from "./session.js";
 
@@ -85,34 +85,27 @@ export async function handleOidcCallback(request: FastifyRequest, reply: Fastify
   const emailVerified = claims.email_verified !== false; // treat unset as trusted
   const name = typeof claims.name === "string" ? claims.name : null;
 
-  const existingIdentity = await prisma.oidcIdentity.findUnique({
-    where: { issuer_subject: { issuer, subject } },
-    include: { user: true },
-  });
+  const existingIdentity = await db.orm.public.OidcIdentity.where({ issuer, subject }).first();
 
   let userId: string;
   if (existingIdentity) {
     userId = existingIdentity.userId;
   } else {
     const existingUser =
-      email && emailVerified ? await prisma.user.findUnique({ where: { email } }) : null;
+      email && emailVerified ? await db.orm.public.User.where({ email }).first() : null;
 
     if (existingUser) {
       userId = existingUser.id;
     } else {
-      const created = await prisma.user.create({
-        data: {
-          id: randomUUID(),
-          email: email && emailVerified ? email : null,
-          displayNameDefault: name ?? email?.split("@")[0] ?? "Player",
-        },
+      const created = await db.orm.public.User.create({
+        id: randomUUID(),
+        email: email && emailVerified ? email : null,
+        displayNameDefault: name ?? email?.split("@")[0] ?? "Player",
       });
       userId = created.id;
     }
 
-    await prisma.oidcIdentity.create({
-      data: { id: randomUUID(), userId, issuer, subject },
-    });
+    await db.orm.public.OidcIdentity.create({ id: randomUUID(), userId, issuer, subject });
   }
 
   await createAuthSession(reply, env, userId);

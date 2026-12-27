@@ -1,4 +1,4 @@
-import { prisma } from "../db.js";
+import { db } from "../db.js";
 
 export const DATA_EXPORT_VERSION = 1;
 
@@ -11,39 +11,28 @@ export const DATA_EXPORT_VERSION = 1;
  * yourself doesn't touch that guarantee, you already know what you voted.
  */
 export async function exportAllMyData(userId: string) {
-  const account = await prisma.user.findUniqueOrThrow({
-    where: { id: userId },
-    select: { id: true, email: true, displayNameDefault: true, createdAt: true },
+  const account = await db.orm.public.User.select("id", "email", "displayNameDefault", "createdAt").firstOrThrow({
+    id: userId,
   });
 
-  const oidcIdentities = await prisma.oidcIdentity.findMany({
-    where: { userId },
-    select: { issuer: true, subject: true, linkedAt: true },
-  });
+  const oidcIdentities = await db.orm.public.OidcIdentity.where({ userId }).select("issuer", "subject", "linkedAt").all();
 
-  const customCards = await prisma.questionBank.findMany({
-    where: { createdByUserId: userId },
-    select: { text: true, tags: true, createdAt: true },
-    orderBy: { createdAt: "asc" },
-  });
+  const customCards = await db.orm.public.QuestionBank.where({ createdByUserId: userId })
+    .select("text", "tags", "createdAt")
+    .orderBy((q) => q.createdAt.asc())
+    .all();
 
-  const players = await prisma.player.findMany({
-    where: { userId },
-    include: {
-      gameSession: {
-        select: { joinCode: true, status: true, hostUserId: true, createdAt: true, completedAt: true },
-      },
-    },
-    orderBy: { joinedAt: "asc" },
-  });
+  const players = await db.orm.public.Player.where({ userId })
+    .include("gameSession")
+    .orderBy((p) => p.joinedAt.asc())
+    .all();
 
   const playerIds = players.map((p) => p.id);
   const votes = playerIds.length
-    ? await prisma.vote.findMany({
-        where: { voterPlayerId: { in: playerIds } },
-        include: { sessionQuestion: { select: { text: true, gameSessionId: true } } },
-        orderBy: { createdAt: "asc" },
-      })
+    ? await db.orm.public.Vote.where((v) => v.voterPlayerId.in(playerIds))
+        .include("sessionQuestion")
+        .orderBy((v) => v.createdAt.asc())
+        .all()
     : [];
 
   const joinCodeByGameSessionId = new Map(players.map((p) => [p.gameSessionId, p.gameSession.joinCode]));
@@ -51,7 +40,7 @@ export async function exportAllMyData(userId: string) {
   const targetNameById = new Map(
     targetIds.length
       ? (
-          await prisma.player.findMany({ where: { id: { in: targetIds } }, select: { id: true, displayName: true } })
+          await db.orm.public.Player.where((p) => p.id.in(targetIds)).select("id", "displayName").all()
         ).map((t) => [t.id, t.displayName] as const)
       : [],
   );

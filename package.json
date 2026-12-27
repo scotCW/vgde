@@ -16,20 +16,16 @@
     "build": "npm run build --workspace=@voting-game/shared && npm run build --workspace=@voting-game/server && npm run build --workspace=@voting-game/web",
     "test": "npm run test --workspaces --if-present",
     "lint": "npm run lint --workspaces --if-present",
-    "prisma:generate": "npm run prisma:generate --workspace=@voting-game/server",
-    "prisma:migrate": "npm run prisma:migrate --workspace=@voting-game/server",
+    "db:migrate": "npm run db:migrate --workspace=@voting-game/server",
     "seed": "npm run seed --workspace=@voting-game/server"
   },
   "allowScripts": {
     "fsevents@2.3.3": true,
     "esbuild@0.28.2": true,
     "esbuild@0.21.5": true,
-    "argon2@0.45.1": true,
-    "@prisma/engines@7.10.1": true,
-    "prisma@7.10.1": true
+    "argon2@0.45.1": true
   },
   "overrides": {
-    "effect": "^3.22.6",
-    "mysql2": "^3.27.0"
+    "tar": "^8.2.2"
   }
 }

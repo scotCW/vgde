@@ -7,7 +7,6 @@ build/
 .DS_Store
 coverage/
 apps/server/prisma/dev.db
-apps/server/src/generated/
 .turbo/
 *.tsbuildinfo
 .claude/

@@ -20,11 +20,11 @@ updates:
       - dependency-name: "zod"
         update-types: ["version-update:semver-major"]
       # Prisma majors have each been a real migration (config, client
-      # setup, generated output — see AGENTS.md), not a version bump.
-      # Minor and patch updates still come through.
+      # API, migrations — see AGENTS.md), not a version bump. Minor and
+      # patch updates still come through.
       - dependency-name: "prisma"
         update-types: ["version-update:semver-major"]
-      - dependency-name: "@prisma/client"
+      - dependency-name: "@prisma/orm-*"
         update-types: ["version-update:semver-major"]
     commit-message:
       prefix: "deps"

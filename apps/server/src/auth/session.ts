@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { FastifyReply, FastifyRequest } from "fastify";
-import { prisma } from "../db.js";
+import { db } from "../db.js";
 import type { Env } from "../env.js";
 
 export const SESSION_COOKIE_NAME = "vg_session";
@@ -11,12 +11,10 @@ export async function createAuthSession(
   env: Env,
   userId: string,
 ): Promise<void> {
-  const session = await prisma.authSession.create({
-    data: {
-      id: randomUUID(),
-      userId,
-      expiresAt: new Date(Date.now() + SESSION_TTL_MS),
-    },
+  const session = await db.orm.public.AuthSession.create({
+    id: randomUUID(),
+    userId,
+    expiresAt: new Date(Date.now() + SESSION_TTL_MS),
   });
 
   reply.setCookie(SESSION_COOKIE_NAME, session.id, {
@@ -34,7 +32,7 @@ export async function destroyAuthSession(request: FastifyRequest, reply: Fastify
   if (cookie) {
     const unsigned = request.unsignCookie(cookie);
     if (unsigned.valid && unsigned.value) {
-      await prisma.authSession.deleteMany({ where: { id: unsigned.value } });
+      await db.orm.public.AuthSession.where({ id: unsigned.value }).deleteAll();
     }
   }
   reply.clearCookie(SESSION_COOKIE_NAME, { path: "/" });
@@ -53,10 +51,7 @@ export async function getUserFromRequest(request: FastifyRequest): Promise<Authe
   const unsigned = request.unsignCookie(cookie);
   if (!unsigned.valid || !unsigned.value) return null;
 
-  const session = await prisma.authSession.findUnique({
-    where: { id: unsigned.value },
-    include: { user: true },
-  });
+  const session = await db.orm.public.AuthSession.include("user").first({ id: unsigned.value });
   if (!session || session.expiresAt < new Date()) return null;
 
   return {

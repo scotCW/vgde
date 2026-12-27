@@ -1,13 +1,6 @@
-// Generated into src/ so tsc compiles it into dist/ alongside the app
-// (Prisma 7 no longer generates into node_modules). ESM with ".js" import
-// specifiers to match this package's NodeNext module resolution.
-generator client {
-  provider            = "prisma-client"
-  output              = "../src/generated/prisma"
-  moduleFormat        = "esm"
-  importFileExtension = "js"
-}
-
+// Prisma 7 schema syntax, read by Prisma 8 through prisma7Schema() in
+// prisma.config.ts — kept in this form because it carries the comments.
+// There's no generator: `prisma contract emit` writes src/prisma/ instead.
 // The connection URL lives in prisma.config.ts (CLI) and db.ts (runtime).
 datasource db {
   provider = "postgresql"

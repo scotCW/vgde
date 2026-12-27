@@ -1,5 +1,5 @@
 import type { FastifyInstance } from "fastify";
-import { prisma } from "../db.js";
+import { db } from "../db.js";
 import { rooms } from "./rooms.js";
 
 export default async function gameWsRoutes(app: FastifyInstance) {
@@ -17,14 +17,12 @@ export default async function gameWsRoutes(app: FastifyInstance) {
       return;
     }
 
-    const session = await prisma.gameSession.findUnique({ where: { joinCode: code.toUpperCase() } });
+    const session = await db.orm.public.GameSession.where({ joinCode: code.toUpperCase() }).first();
     if (!session) {
       socket.close(4404, "session not found");
       return;
     }
-    const player = await prisma.player.findUnique({
-      where: { gameSessionId_userId: { gameSessionId: session.id, userId: request.user.id } },
-    });
+    const player = await db.orm.public.Player.where({ gameSessionId: session.id, userId: request.user.id }).first();
     if (!player) {
       socket.close(4403, "not a player in this session");
       return;

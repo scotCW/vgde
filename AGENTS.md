@@ -51,18 +51,34 @@ with zero test files today).
   versions for this reason; minor and patch updates come through as usual.
   Request bodies are validated with `routes.ts`'s `parseBody` (safeParse +
   an inline 400) rather than relying on the global error handler.
-- **Prisma 7 setup differs from most Prisma examples online.** The
-  connection URL is not in `schema.prisma`: the CLI gets it from
-  `apps/server/prisma.config.ts` and the runtime from the `@prisma/adapter-pg`
-  driver adapter passed into `PrismaClient` in `db.ts` (and `prisma/seed.ts`).
-  The client is generated to `apps/server/src/generated/prisma` (gitignored,
-  compiled into `dist/` by tsc; import it from there, not `@prisma/client`).
-  The server's `build` script runs `prisma generate` first because nothing
-  else does any more — not `npm install`, not `migrate dev`. Prisma's own
-  dependency tree has repeatedly carried high-severity CVEs in packages
-  irrelevant to Postgres (`mysql2`, `effect` via `@prisma/config`); the root
-  `package.json` `overrides` pin patched versions — check they're still
-  needed (and still sufficient) on every Prisma bump.
+- **This is Prisma 8, and almost every Prisma example online is Prisma 7
+  or older.** There is no `PrismaClient` / `@prisma/client` and no
+  `prisma generate`: queries go through `db.orm.public.<Model>` from
+  `src/db.ts` (`.where({...}).first()`, `.include("rel")`, `.create({...})`
+  with no `data:` wrapper, `db.transaction(async (tx) => ...)`). The bundled
+  agent docs at `node_modules/@prisma/orm-postgres/skills/prisma-8/` are the
+  reference. `prisma/schema.prisma` is still written in Prisma 7 syntax,
+  read through `prisma7Schema()` in `prisma.config.ts` — deliberately, since
+  `prisma contract print` (the native Prisma 8 form) drops every comment.
+  `prisma contract emit` (also run by `build`) turns it into the committed
+  `src/prisma/contract.{json,d.ts}`. **Schema change**: edit
+  `schema.prisma` → `npm run contract:emit` → `npm run migration:plan --
+  --name <slug>` → commit `migrations/`; containers apply it at start with
+  `prisma db migrate --no-advance-ref`. Things that bit during the port:
+  `upsert` on a non-primary unique key needs `conflictOn: [...]` or it just
+  inserts and hits the constraint; an `undefined` filter value throws
+  instead of being ignored; `String[]` columns read back typed as nullable
+  arrays of nullable strings (normalise with `textArray` from `db.ts`);
+  there is no array-overlap filter (`routes.ts` builds bound `$n =
+  ANY(tags)` checks with `fns.raw` — never interpolate into raw SQL any
+  other way). The pre-Prisma-8 SQL migrations were replaced by one
+  baseline; a database created before that needs signing once with
+  `prisma db sign --no-advance-ref` (already done for the live instance).
+  Prisma's own dependency tree has repeatedly carried high-severity CVEs in
+  packages irrelevant to Postgres (`mysql2`, `effect`, now `tar` via
+  `@prisma/compute-sdk`); the root `package.json` `overrides` pin patched
+  versions — check they're still needed (and still sufficient) on every
+  Prisma bump.
 - **Fastify hooks (not route handlers) must be `async` or take a `done`
   callback.** A plain synchronous 2-arg preHandler hook — e.g. an early
   version of `requireAuth` in `auth/plugin.ts` — hangs every request

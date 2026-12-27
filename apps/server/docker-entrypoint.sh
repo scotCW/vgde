@@ -1,8 +1,11 @@
 #!/bin/sh
 set -e
 
-# Schema and migrations paths come from prisma.config.ts.
-npx prisma migrate deploy
+# Applies any migrations under migrations/app that the database hasn't run
+# yet (connection from prisma.config.ts). --no-advance-ref: the "db" ref is
+# a development-checkout pointer for planning the next migration; a
+# deployed database never writes one.
+npx prisma db migrate --no-advance-ref
 node dist/main.js &
 SERVER_PID=$!
 

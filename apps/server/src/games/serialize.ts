@@ -1,5 +1,5 @@
 import { GameConfigSchema } from "@voting-game/shared";
-import { prisma } from "../db.js";
+import { db, textArray } from "../db.js";
 import { hasAvailableTargets, remainingTargets } from "@voting-game/shared";
 
 /**
@@ -9,18 +9,13 @@ import { hasAvailableTargets, remainingTargets } from "@voting-game/shared";
  * question is finalized.
  */
 export async function serializeSessionForPlayer(sessionId: string, requestingPlayerId: string) {
-  const session = await prisma.gameSession.findUnique({
-    where: { id: sessionId },
-    include: { players: true },
-  });
+  const session = await db.orm.public.GameSession.include("players").first({ id: sessionId });
   if (!session) return null;
   const config = GameConfigSchema.parse(session.config);
 
   let myModeVoteStatus: { voted: boolean; mode: string | null } | null = null;
   if (session.modeVoteOpen) {
-    const vote = await prisma.modeVote.findUnique({
-      where: { gameSessionId_voterPlayerId: { gameSessionId: sessionId, voterPlayerId: requestingPlayerId } },
-    });
+    const vote = await db.orm.public.ModeVote.where({ gameSessionId: sessionId, voterPlayerId: requestingPlayerId }).first();
     // vote.mode null means "voted to abstain" — distinct from vote === null,
     // which means this player hasn't submitted anything yet.
     myModeVoteStatus = vote ? { voted: true, mode: vote.mode } : { voted: false, mode: null };
@@ -28,11 +23,9 @@ export async function serializeSessionForPlayer(sessionId: string, requestingPla
 
   let myTagVoteStatus: { voted: boolean; excludedTags: string[] } | null = null;
   if (session.tagVoteOpen) {
-    const vote = await prisma.tagVote.findUnique({
-      where: { gameSessionId_voterPlayerId: { gameSessionId: sessionId, voterPlayerId: requestingPlayerId } },
-    });
+    const vote = await db.orm.public.TagVote.where({ gameSessionId: sessionId, voterPlayerId: requestingPlayerId }).first();
     myTagVoteStatus = vote
-      ? { voted: true, excludedTags: vote.excludedTags }
+      ? { voted: true, excludedTags: textArray(vote.excludedTags) }
       : { voted: false, excludedTags: [] };
   }
 
@@ -59,19 +52,18 @@ export async function serializeSessionForPlayer(sessionId: string, requestingPla
 }
 
 export async function serializeVotingQuestionsForPlayer(sessionId: string, playerId: string) {
-  const session = await prisma.gameSession.findUnique({ where: { id: sessionId } });
+  const session = await db.orm.public.GameSession.first({ id: sessionId });
   if (!session) return [];
   const config = GameConfigSchema.parse(session.config);
 
-  const questions = await prisma.sessionQuestion.findMany({
-    where: { gameSessionId: sessionId, status: "VOTING" },
-    include: { votes: { where: { voterPlayerId: playerId } } },
-    orderBy: { orderIndex: "asc" },
-  });
+  const questions = await db.orm.public.SessionQuestion.where({ gameSessionId: sessionId, status: "VOTING" })
+    .include("votes", (v) => v.where({ voterPlayerId: playerId }))
+    .orderBy((q) => q.orderIndex.asc())
+    .all();
 
   let deck: { ownerPlayerId: string; targetPlayerId: string; usedAt: Date | null }[] | null = null;
   if (config.mode === "DECK_UNIQUE") {
-    deck = await prisma.voteCard.findMany({ where: { gameSessionId: sessionId } });
+    deck = await db.orm.public.VoteCard.where({ gameSessionId: sessionId }).all();
   }
 
   return questions.map((q) => {
@@ -88,11 +80,10 @@ export async function serializeVotingQuestionsForPlayer(sessionId: string, playe
 }
 
 export async function serializeResults(sessionId: string) {
-  const revealed = await prisma.sessionQuestion.findMany({
-    where: { gameSessionId: sessionId, status: "REVEALED" },
-    include: { votes: true },
-    orderBy: { orderIndex: "asc" },
-  });
+  const revealed = await db.orm.public.SessionQuestion.where({ gameSessionId: sessionId, status: "REVEALED" })
+    .include("votes")
+    .orderBy((q) => q.orderIndex.asc())
+    .all();
 
   return revealed.map((q) => {
     const counts = new Map<string, number>();
