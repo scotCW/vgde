@@ -1,5 +1,10 @@
 # syntax=docker/dockerfile:1
-FROM node:26-bookworm-slim AS build
+# The build stage runs on the builder's own platform, never emulated: its
+# output (compiled JS, the generated Prisma client, the web bundle) is the
+# same for every target, and `prisma generate` produced corrupt output under
+# QEMU when building arm64 on an amd64 runner. Only the runtime stage, whose
+# `npm ci` installs native modules like argon2, is built per target.
+FROM --platform=$BUILDPLATFORM node:26-bookworm-slim AS build
 WORKDIR /repo
 
 # Prisma's schema engine (used by `prisma generate` and `migrate deploy`)
