@@ -1,4 +1,5 @@
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { ApiError, del, get, post } from "../api.js";
 
 export interface Me {
@@ -27,7 +28,24 @@ interface AuthState {
 const AuthContext = createContext<AuthState | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<Me | null>(null);
+  const [user, setUserState] = useState<Me | null>(null);
+  const queryClient = useQueryClient();
+  const userIdRef = useRef<string | null>(null);
+
+  // Everything cached belongs to whoever was signed in: game state includes
+  // that player's own vote picks. Drop it whenever the account changes, so
+  // the next person on a shared device never sees it, even for a frame.
+  const setUser = useCallback(
+    (next: Me | null) => {
+      const nextId = next?.id ?? null;
+      if (nextId !== userIdRef.current) {
+        queryClient.clear();
+        userIdRef.current = nextId;
+      }
+      setUserState(next);
+    },
+    [queryClient],
+  );
   const [loading, setLoading] = useState(true);
   const [oidcEnabled, setOidcEnabled] = useState(false);
   // Defaults true so the form isn't hidden for a flash before /auth/config
@@ -48,7 +66,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [setUser]);
 
   useEffect(() => {
     void refresh();
@@ -61,22 +79,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const register = useCallback(async (email: string, password: string, displayName: string) => {
     const me = await post<AuthResponse>("/auth/register", { email, password, displayName });
     setUser({ id: me.id, email: me.email, displayNameDefault: me.displayName });
-  }, []);
+  }, [setUser]);
 
   const login = useCallback(async (email: string, password: string) => {
     const me = await post<AuthResponse>("/auth/login", { email, password });
     setUser({ id: me.id, email: me.email, displayNameDefault: me.displayName });
-  }, []);
+  }, [setUser]);
 
   const logout = useCallback(async () => {
     await post("/auth/logout");
     setUser(null);
-  }, []);
+  }, [setUser]);
 
   const deleteAccount = useCallback(async () => {
     await del("/me");
     setUser(null);
-  }, []);
+  }, [setUser]);
 
   return (
     <AuthContext.Provider

@@ -4,7 +4,8 @@ export interface PlayerDto {
   id: string;
   displayName: string;
   isConfigurator: boolean;
-  cardsWon: number;
+  /** null while the game's standings are hidden (until it completes). */
+  cardsWon: number | null;
   isMe: boolean;
 }
 
@@ -27,6 +28,8 @@ export interface SessionDto {
   openTieBreaks: OpenTieBreakDto[];
   /** Tallied questions the host hasn't revealed yet (ONE_AT_A_TIME_SYNCED). */
   awaitingReveal: number;
+  /** The categories a player may exclude, while a category vote is open. */
+  tagVoteCandidates: string[] | null;
   players: PlayerDto[];
 }
 

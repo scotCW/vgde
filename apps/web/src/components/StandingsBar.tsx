@@ -14,7 +14,7 @@ interface Props {
 export default function StandingsBar({ players, hideCardsWon = false }: Props) {
   const sorted = hideCardsWon
     ? [...players].sort((a, b) => a.displayName.localeCompare(b.displayName))
-    : [...players].sort((a, b) => b.cardsWon - a.cardsWon);
+    : [...players].sort((a, b) => (b.cardsWon ?? 0) - (a.cardsWon ?? 0));
   return (
     <div className="flex flex-wrap gap-2 rounded-2xl border border-border bg-surface p-3">
       {sorted.map((p) => (

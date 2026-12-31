@@ -2,9 +2,15 @@ import { GameConfigSchema } from "@voting-game/shared";
 import { db, textArray } from "../db.js";
 import { GameError } from "./errors.js";
 import { rooms } from "./rooms.js";
+import { eligibleQuestions } from "./service.js";
 
-async function availableTags(): Promise<string[]> {
-  const rows = await db.orm.public.QuestionBank.select("tags").all();
+/**
+ * The categories this game can actually draw from: the built-in bank plus
+ * the host's own custom cards. Never the whole table, which would show
+ * every user's private custom-card tags to strangers.
+ */
+export async function tagVoteCandidates(hostUserId: string | null): Promise<string[]> {
+  const rows = await eligibleQuestions(hostUserId).select("tags").all();
   return [...new Set(rows.flatMap((r) => textArray(r.tags)))].sort();
 }
 
@@ -27,7 +33,7 @@ export async function openTagVote(sessionId: string, requesterUserId: string) {
     await tx.orm.public.GameSession.where({ id: sessionId }).updateFirst({ tagVoteOpen: true });
   });
 
-  rooms.broadcast(sessionId, "tagvote:opened", { candidates: await availableTags() });
+  rooms.broadcast(sessionId, "tagvote:opened", { candidates: await tagVoteCandidates(session.hostUserId) });
 }
 
 /** Host can force an early resolution (e.g. someone's AFK) using whatever votes are in so far. */
@@ -52,7 +58,7 @@ export async function submitTagVote(sessionId: string, voterPlayerId: string, ex
   const voter = session.players.find((p) => p.id === voterPlayerId);
   if (!voter) throw new GameError("NOT_A_PLAYER", "You are not a player in this session", 403);
 
-  const validTags = new Set(await availableTags());
+  const validTags = new Set(await tagVoteCandidates(session.hostUserId));
   const deduped = [...new Set(excludedTags)];
   if (!deduped.every((t) => validTags.has(t))) {
     throw new GameError("INVALID_TAG", "Not a valid question category", 422);
@@ -89,10 +95,20 @@ async function resolveTagVote(sessionId: string) {
   const excludedTags = [...new Set(votes.flatMap((v) => textArray(v.excludedTags)))].sort();
 
   const currentConfig = GameConfigSchema.parse(session.config);
-  const nextConfig = GameConfigSchema.parse({ ...currentConfig, excludedTags });
+  const next = GameConfigSchema.safeParse({ ...currentConfig, excludedTags });
 
-  await db.orm.public.GameSession.where({ id: sessionId }).updateFirst({ config: nextConfig, tagVoteOpen: false });
+  // The union can exceed the config's tag limit when the host's pool has
+  // that many categories. Close the vote with settings unchanged rather
+  // than leave it open and the game unstartable; the host can pick
+  // exclusions by hand.
+  await db.orm.public.GameSession.where({ id: sessionId }).updateFirst({
+    ...(next.success ? { config: next.data } : {}),
+    tagVoteOpen: false,
+  });
   await db.orm.public.TagVote.where({ gameSessionId: sessionId }).deleteAll();
 
-  rooms.broadcast(sessionId, "tagvote:resolved", { excludedTags });
+  rooms.broadcast(sessionId, "tagvote:resolved", {
+    excludedTags: next.success ? excludedTags : currentConfig.excludedTags,
+    applied: next.success,
+  });
 }

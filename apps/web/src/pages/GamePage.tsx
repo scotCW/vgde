@@ -51,12 +51,6 @@ export default function GamePage() {
     refetchInterval: 8000,
   });
 
-  const tagsQuery = useQuery({
-    queryKey: ["question-tags"],
-    queryFn: () => get<{ tags: string[] }>("/questions/tags"),
-    staleTime: Infinity,
-  });
-
   const invalidateAll = useCallback(() => {
     void queryClient.invalidateQueries({ queryKey: ["session", code] });
     void queryClient.invalidateQueries({ queryKey: ["questions", code] });
@@ -208,7 +202,7 @@ export default function GamePage() {
             <TagVotePanel
               code={code}
               isHost={isHost}
-              candidates={tagsQuery.data?.tags ?? []}
+              candidates={session.tagVoteCandidates ?? []}
               myVoteStatus={session.myTagVoteStatus}
               progress={tagVoteProgress}
               onChanged={invalidateAll}

@@ -1,5 +1,6 @@
 import { GameConfigSchema } from "@voting-game/shared";
 import { db, textArray } from "../db.js";
+import { tagVoteCandidates } from "./tagVote.js";
 import { hasAvailableTargets, remainingTargets } from "@voting-game/shared";
 
 /**
@@ -12,6 +13,7 @@ export async function serializeSessionForPlayer(sessionId: string, requestingPla
   const session = await db.orm.public.GameSession.include("players").first({ id: sessionId });
   if (!session) return null;
   const config = GameConfigSchema.parse(session.config);
+  const hideCardsWon = config.hideStandings && session.status !== "COMPLETED";
 
   let myModeVoteStatus: { voted: boolean; mode: string | null } | null = null;
   if (session.modeVoteOpen) {
@@ -22,6 +24,9 @@ export async function serializeSessionForPlayer(sessionId: string, requestingPla
   }
 
   let myTagVoteStatus: { voted: boolean; excludedTags: string[] } | null = null;
+  // The same list submitTagVote validates against, so what players are
+  // shown is exactly what they can pick.
+  const tagVoteCandidatesList = session.tagVoteOpen ? await tagVoteCandidates(session.hostUserId) : null;
   if (session.tagVoteOpen) {
     const vote = await db.orm.public.TagVote.where({ gameSessionId: sessionId, voterPlayerId: requestingPlayerId }).first();
     myTagVoteStatus = vote
@@ -73,11 +78,14 @@ export async function serializeSessionForPlayer(sessionId: string, requestingPla
     myTagVoteStatus,
     openTieBreaks,
     awaitingReveal,
+    tagVoteCandidates: tagVoteCandidatesList,
     players: session.players.map((p) => ({
       id: p.id,
       displayName: p.displayName,
       isConfigurator: p.isConfigurator,
-      cardsWon: p.cardsWon,
+      // hideStandings is enforced here, not just in the UI: the response is
+      // readable in devtools.
+      cardsWon: hideCardsWon ? null : p.cardsWon,
       isMe: p.id === requestingPlayerId,
     })),
   };
