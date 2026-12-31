@@ -29,6 +29,36 @@ export async function serializeSessionForPlayer(sessionId: string, requestingPla
       : { voted: false, excludedTags: [] };
   }
 
+  // Every unresolved runoff, not just the latest tiebreak:started event:
+  // a batch is tallied all at once, so several runoffs can open in the same
+  // instant, and a reloaded page never saw those events anyway. Only this
+  // player's own voted/not-voted state is included, never who they chose.
+  const openTieBreaks =
+    session.status === "VOTING"
+      ? (
+          await db.orm.public.TieBreakRound.where({ resolved: false })
+            .where((r) => r.sessionQuestion.some((q) => q.gameSessionId.eq(sessionId)))
+            .include("sessionQuestion")
+            .include("votes", (v) => v.where({ voterPlayerId: requestingPlayerId }))
+            .all()
+        )
+          .sort((a, b) => a.sessionQuestion.orderIndex - b.sessionQuestion.orderIndex)
+          .map((r) => ({
+            sessionQuestionId: r.sessionQuestionId,
+            tieBreakRoundId: r.id,
+            text: r.sessionQuestion.text,
+            candidatePlayerIds: textArray(r.candidatePlayerIds),
+            voted: r.votes.length > 0,
+          }))
+      : [];
+
+  // Tallied-but-unrevealed questions (ONE_AT_A_TIME_SYNCED): the host's
+  // "Reveal next" only has something to act on while this is above zero.
+  const { awaitingReveal } = await db.orm.public.SessionQuestion.where({
+    gameSessionId: sessionId,
+    status: "TALLIED",
+  }).aggregate((a) => ({ awaitingReveal: a.count() }));
+
   return {
     id: session.id,
     joinCode: session.joinCode,
@@ -41,6 +71,8 @@ export async function serializeSessionForPlayer(sessionId: string, requestingPla
     // null when no vote is currently open.
     myModeVoteStatus,
     myTagVoteStatus,
+    openTieBreaks,
+    awaitingReveal,
     players: session.players.map((p) => ({
       id: p.id,
       displayName: p.displayName,

@@ -23,7 +23,20 @@ export interface SessionDto {
   myModeVoteStatus: { voted: boolean; mode: GameConfig["mode"] | null } | null;
   /** null when no vote is currently open. */
   myTagVoteStatus: { voted: boolean; excludedTags: string[] } | null;
+  /** Unresolved runoffs, oldest question first. Several can be open at once. */
+  openTieBreaks: OpenTieBreakDto[];
+  /** Tallied questions the host hasn't revealed yet (ONE_AT_A_TIME_SYNCED). */
+  awaitingReveal: number;
   players: PlayerDto[];
+}
+
+export interface OpenTieBreakDto {
+  sessionQuestionId: string;
+  tieBreakRoundId: string;
+  text: string;
+  candidatePlayerIds: string[];
+  /** Whether *this* player has voted in the runoff yet. */
+  voted: boolean;
 }
 
 export interface QuestionBankSummaryItem {

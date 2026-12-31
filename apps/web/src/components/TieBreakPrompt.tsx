@@ -1,32 +1,28 @@
 import { useState } from "react";
 import { post } from "../api.js";
-import type { PlayerDto } from "../types.js";
+import type { OpenTieBreakDto, PlayerDto } from "../types.js";
 import Identicon from "./Identicon.js";
-
-export interface ActiveTieBreak {
-  sessionQuestionId: string;
-  tieBreakRoundId: string;
-  text: string;
-  candidatePlayerIds: string[];
-}
 
 interface Props {
   code: string;
-  tieBreak: ActiveTieBreak;
+  tieBreak: OpenTieBreakDto;
   players: PlayerDto[];
   onVoted: () => void;
 }
 
 export default function TieBreakPrompt({ code, tieBreak, players, onVoted }: Props) {
   const [busy, setBusy] = useState(false);
-  const [voted, setVoted] = useState(false);
+  // Local flag so the prompt flips straight away, before the refetched
+  // session confirms it.
+  const [votedHere, setVotedHere] = useState(false);
+  const voted = tieBreak.voted || votedHere;
   const candidates = players.filter((p) => tieBreak.candidatePlayerIds.includes(p.id));
 
   async function vote(targetPlayerId: string | null) {
     setBusy(true);
     try {
       await post(`/sessions/${code}/tiebreak/${tieBreak.tieBreakRoundId}/vote`, { targetPlayerId });
-      setVoted(true);
+      setVotedHere(true);
       onVoted();
     } finally {
       setBusy(false);

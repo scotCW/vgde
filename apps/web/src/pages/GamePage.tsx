@@ -10,7 +10,7 @@ import ConfigPanel from "../components/ConfigPanel.js";
 import VotingScreen from "../components/VotingScreen.js";
 import ResultsPanel from "../components/ResultsPanel.js";
 import StandingsBar from "../components/StandingsBar.js";
-import TieBreakPrompt, { type ActiveTieBreak } from "../components/TieBreakPrompt.js";
+import TieBreakPrompt from "../components/TieBreakPrompt.js";
 import ModeVotePanel from "../components/ModeVotePanel.js";
 import TagVotePanel from "../components/TagVotePanel.js";
 import Identicon from "../components/Identicon.js";
@@ -25,8 +25,6 @@ export default function GamePage() {
   const [progress, setProgress] = useState<{ submitted: number; total: number } | null>(null);
   const [modeVoteProgress, setModeVoteProgress] = useState<{ submitted: number; total: number } | null>(null);
   const [tagVoteProgress, setTagVoteProgress] = useState<{ submitted: number; total: number } | null>(null);
-  const [activeTieBreak, setActiveTieBreak] = useState<ActiveTieBreak | null>(null);
-  const [readyToRevealNext, setReadyToRevealNext] = useState(false);
   const [startError, setStartError] = useState<string | null>(null);
   const [hostRemovedGame, setHostRemovedGame] = useState(false);
 
@@ -95,24 +93,17 @@ export default function GamePage() {
             setTagVoteProgress(null);
             invalidateAll();
             break;
+          // Runoffs and reveal readiness come from the session itself
+          // (openTieBreaks, awaitingReveal), so these events only prompt a
+          // refetch. Holding them as local state lost all but the last of
+          // several runoffs opened by the same batch.
           case "tiebreak:started":
-            setActiveTieBreak(msg.payload);
-            setReadyToRevealNext(false);
-            invalidateAll();
-            break;
           case "tiebreak:resolved":
-            setActiveTieBreak((cur) => (cur?.sessionQuestionId === msg.payload.sessionQuestionId ? null : cur));
-            invalidateAll();
-            break;
           case "batch:ready_to_reveal":
-            setReadyToRevealNext(true);
-            invalidateAll();
-            break;
           case "question:revealed":
             invalidateAll();
             break;
           case "batch:started":
-            setReadyToRevealNext(false);
             setProgress(null);
             invalidateAll();
             break;
@@ -136,15 +127,14 @@ export default function GamePage() {
   const me = session.players.find((p) => p.isMe);
   const isHost = user?.id === session.hostUserId;
 
-  // Covers a page refresh mid-reveal: if there's nothing open to vote on but
-  // the game hasn't finished, a synced reveal is very likely pending even
-  // before the websocket confirms it.
-  const inferredReadyToReveal =
-    readyToRevealNext ||
-    (session.config.revealMode === "ONE_AT_A_TIME_SYNCED" &&
-      session.status === "VOTING" &&
-      !activeTieBreak &&
-      (questionsQuery.data?.length ?? 0) === 0);
+  // Same rule as the server's maybeAdvanceBatch: reveals start once nothing
+  // in the batch is still being voted on or run off.
+  const readyToRevealNext =
+    session.config.revealMode === "ONE_AT_A_TIME_SYNCED" &&
+    session.status === "VOTING" &&
+    session.awaitingReveal > 0 &&
+    session.openTieBreaks.length === 0 &&
+    (questionsQuery.data?.length ?? 0) === 0;
 
   async function startGame() {
     setStartError(null);
@@ -253,9 +243,9 @@ export default function GamePage() {
 
       {session.status === "VOTING" && me && (
         <>
-          {activeTieBreak && (
-            <TieBreakPrompt code={code} tieBreak={activeTieBreak} players={session.players} onVoted={invalidateAll} />
-          )}
+          {session.openTieBreaks.map((tb) => (
+            <TieBreakPrompt key={tb.tieBreakRoundId} code={code} tieBreak={tb} players={session.players} onVoted={invalidateAll} />
+          ))}
           {questionsQuery.data && questionsQuery.data.length > 0 ? (
             <VotingScreen
               code={code}
@@ -267,7 +257,8 @@ export default function GamePage() {
               onVoted={invalidateAll}
             />
           ) : (
-            <p className="text-muted">Waiting on the next batch of questions…</p>
+            session.openTieBreaks.length === 0 &&
+            !readyToRevealNext && <p className="text-muted">Waiting on the next batch of questions…</p>
           )}
           <ResultsPanel
             code={code}
@@ -275,7 +266,7 @@ export default function GamePage() {
             players={session.players}
             revealMode={session.config.revealMode}
             isHost={isHost}
-            readyToRevealNext={inferredReadyToReveal}
+            readyToRevealNext={readyToRevealNext}
           />
         </>
       )}
