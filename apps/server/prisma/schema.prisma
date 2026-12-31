@@ -15,6 +15,7 @@ model User {
 
   oidcIdentities    OidcIdentity[]
   authSessions      AuthSession[]
+  apiTokens         ApiToken[]
   hostedGames       GameSession[]  @relation("HostedGames")
   players           Player[]
   customQuestions   QuestionBank[] @relation("CustomQuestions")
@@ -46,6 +47,28 @@ model AuthSession {
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@map("auth_sessions")
+}
+
+// Personal API tokens for managing one's own custom cards from a script or
+// AI agent, without a browser. Only a SHA-256 of the token is stored: the
+// token is 256 random bits, so a fast hash is as safe as a slow one here,
+// and it keeps the per-request lookup cheap. Which routes accept a token
+// is decided per route (config.apiToken), not by anything stored here.
+model ApiToken {
+  id         String    @id @default(uuid())
+  userId     String
+  name       String
+  tokenHash  String    @unique
+  // The first characters of the token, shown in the list so a user can
+  // tell their tokens apart. Not enough to use or guess the token.
+  prefix     String
+  createdAt  DateTime  @default(now())
+  lastUsedAt DateTime?
+
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("api_tokens")
 }
 
 // Granular per-question progress (voting/tie-break/tallied/revealed) lives

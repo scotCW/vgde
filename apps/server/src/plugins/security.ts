@@ -16,6 +16,11 @@ export default fp(async function securityPlugin(app: FastifyInstance, opts: { en
   app.addHook("onRequest", async (request, reply) => {
     if (SAFE_METHODS.has(request.method)) return;
     if (request.url.startsWith("/auth/oidc/")) return; // browser-navigated redirect flow
+    // A bearer token isn't sent automatically the way a cookie is, so a
+    // cross-site page can't make a victim's browser use one: nothing here
+    // to defend against, and scripts shouldn't need the browser header.
+    // (Set by the auth hook, which runs first and already refused bad tokens.)
+    if (request.viaApiToken) return;
 
     const origin = request.headers.origin;
     if (env.ALLOWED_ORIGINS.length > 0 && origin && !env.ALLOWED_ORIGINS.includes(origin)) {

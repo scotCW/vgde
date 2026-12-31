@@ -63,7 +63,9 @@ with zero test files today).
   `prisma contract emit` (also run by `build`) turns it into the committed
   `src/prisma/contract.{json,d.ts}`. **Schema change**: edit
   `schema.prisma` → `npm run contract:emit` → `npm run migration:plan --
-  --name <slug>` → commit `migrations/`; containers apply it at start with
+  --name <slug> --from <hash>` (the `"to"` hash in the newest
+  `migrations/app/*/migration.json`; without it, plan refuses with
+  MIGRATION.PLAN_ORIGIN_UNKNOWN) → commit `migrations/`; containers apply it at start with
   `prisma db migrate --no-advance-ref`. Things that bit during the port:
   `upsert` on a non-primary unique key needs `conflictOn: [...]` or it just
   inserts and hits the constraint; an `undefined` filter value throws

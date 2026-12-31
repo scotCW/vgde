@@ -131,15 +131,17 @@ dev` (via `tsx`) doesn't auto-load `.env`.
 
 After changing `apps/server/prisma/schema.prisma`, run `npm run
 contract:emit` (rewrites `src/prisma/contract.*`, which the app is typed
-and built from) and then `npm run migration:plan -- --name <what-changed>`
-to write the migration; commit both. Containers apply pending migrations
-on start.
+and built from) and then `npm run migration:plan -- --name <what-changed>
+--from <hash>` to write the migration, where `<hash>` is the `"to"` value
+in the newest `apps/server/migrations/app/*/migration.json` (Prisma won't
+guess the starting point once migrations exist). Commit both. Containers
+apply pending migrations on start.
 
 ### Running the test suite
 
 ```bash
 npm test   # runs vitest across all workspaces; the meaningful coverage is
-           # packages/shared's 40 unit tests for the game engine (deck
+           # packages/shared's 47 unit tests for the game engine (deck
            # consumption/auto-abstain, tallying, every tie-break method,
            # win conditions, tag filtering) — no database needed for these.
 ```
@@ -364,6 +366,12 @@ OIDC_REDIRECT_URI=https://voting.example.com/auth/oidc/callback
 - Anonymity: every response is shaped in `apps/server/src/games/serialize.ts`
   — a vote's target is never serialized to another player, only aggregate
   counts and the winner once a question is finalized.
+- API tokens (for managing custom cards from a script or AI agent): 256
+  random bits, stored only as a SHA-256 hash, shown once at creation,
+  revocable, and accepted only by the `/questions/custom*` routes. Every
+  other route refuses them before any handler runs, so a leaked token can
+  change its owner's cards but can't play, read games, or touch the
+  account.
 - Rate limiting on auth and voting endpoints; `zod` validation on every
   route boundary; no third-party analytics or trackers.
 

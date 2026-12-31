@@ -8,6 +8,7 @@ import { createAuthSession, destroyAuthSession } from "./session.js";
 import { handleOidcCallback, startOidcLogin } from "./oidc.js";
 import { deleteAccount } from "./accountDeletion.js";
 import { exportAllMyData } from "./dataExport.js";
+import { createApiToken, listApiTokens, revokeApiToken } from "./apiTokens.js";
 
 const RegisterSchema = z.object({
   email: z.string().email(),
@@ -109,6 +110,27 @@ export default async function authRoutes(app: FastifyInstance) {
     if (!request.user) return reply.code(401).send({ error: "UNAUTHENTICATED" });
     const bundle = await exportAllMyData(request.user.id);
     return reply.send(bundle);
+  });
+
+  // Personal API tokens. These routes don't set config.apiToken, so only a
+  // real sign-in reaches them: a token can't mint or revoke tokens.
+  app.get("/me/tokens", async (request, reply) => {
+    if (!request.user) return reply.code(401).send({ error: "UNAUTHENTICATED" });
+    return reply.send(await listApiTokens(request.user.id));
+  });
+
+  app.post("/me/tokens", { config: { rateLimit: AUTH_RATE_LIMIT } }, async (request, reply) => {
+    if (!request.user) return reply.code(401).send({ error: "UNAUTHENTICATED" });
+    const body = z.object({ name: z.string().trim().min(1).max(60) }).safeParse(request.body);
+    if (!body.success) return reply.code(400).send({ error: "INVALID_INPUT", issues: body.error.issues });
+    return reply.code(201).send(await createApiToken(request.user.id, body.data.name));
+  });
+
+  app.delete("/me/tokens/:id", async (request, reply) => {
+    if (!request.user) return reply.code(401).send({ error: "UNAUTHENTICATED" });
+    const { id } = request.params as { id: string };
+    await revokeApiToken(request.user.id, id);
+    return reply.code(204).send();
   });
 
   if (oidcEnabled(env)) {

@@ -17,6 +17,12 @@ export async function exportAllMyData(userId: string) {
 
   const oidcIdentities = await db.orm.public.OidcIdentity.where({ userId }).select("issuer", "subject", "linkedAt").all();
 
+  // Names and dates only: a token's hash is a credential, not personal data.
+  const apiTokens = await db.orm.public.ApiToken.where({ userId })
+    .select("name", "prefix", "createdAt", "lastUsedAt")
+    .orderBy((t) => t.createdAt.asc())
+    .all();
+
   const customCards = await db.orm.public.QuestionBank.where({ createdByUserId: userId })
     .select("text", "tags", "createdAt")
     .orderBy((q) => q.createdAt.asc())
@@ -50,6 +56,7 @@ export async function exportAllMyData(userId: string) {
     exportedAt: new Date().toISOString(),
     account,
     oidcIdentities,
+    apiTokens,
     customCards,
     games: players.map((p) => ({
       joinCode: p.gameSession.joinCode,

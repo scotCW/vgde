@@ -67,6 +67,20 @@ export interface CustomCardExportBundle {
   cards: { text: string; tags: string[] }[];
 }
 
+export interface ApiTokenDto {
+  id: string;
+  name: string;
+  /** The token's first characters, for telling tokens apart. */
+  prefix: string;
+  createdAt: string;
+  lastUsedAt: string | null;
+}
+
+/** Returned once, at creation: the only time the token itself is visible. */
+export interface CreatedApiTokenDto extends ApiTokenDto {
+  token: string;
+}
+
 export interface CustomCardImportResult {
   imported: number;
   skipped: number;

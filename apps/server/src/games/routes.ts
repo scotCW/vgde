@@ -145,19 +145,19 @@ export default async function gameRoutes(app: FastifyInstance) {
 
   // A user's own custom cards, private to them — never mixed into the
   // public /questions browse above or shown to anyone else.
-  app.get("/questions/custom", async (request, reply) => {
+  app.get("/questions/custom", { config: { apiToken: true } }, async (request, reply) => {
     const cards = await listMyCustomCards(request.user!.id);
     return reply.send(cards);
   });
 
-  app.post("/questions/custom", async (request, reply) => {
+  app.post("/questions/custom", { config: { apiToken: true } }, async (request, reply) => {
     const body = parseBody(reply, CustomCardBodySchema, request.body);
     if (body === null) return;
     const card = await createCustomCard(request.user!.id, body.text, body.tags);
     return reply.code(201).send(card);
   });
 
-  app.patch("/questions/custom/:id", async (request, reply) => {
+  app.patch("/questions/custom/:id", { config: { apiToken: true } }, async (request, reply) => {
     const { id } = request.params as { id: string };
     const body = parseBody(reply, CustomCardBodySchema, request.body);
     if (body === null) return;
@@ -165,7 +165,7 @@ export default async function gameRoutes(app: FastifyInstance) {
     return reply.send(card);
   });
 
-  app.delete("/questions/custom/:id", async (request, reply) => {
+  app.delete("/questions/custom/:id", { config: { apiToken: true } }, async (request, reply) => {
     const { id } = request.params as { id: string };
     await deleteCustomCard(request.user!.id, id);
     return reply.code(204).send();
@@ -174,7 +174,7 @@ export default async function gameRoutes(app: FastifyInstance) {
   // A portable {version, cards} snapshot — download it, hand the file to
   // someone else, they import it into their own account. No shared host
   // needed just because one person happened to write the deck.
-  app.get("/questions/custom/export", async (request, reply) => {
+  app.get("/questions/custom/export", { config: { apiToken: true } }, async (request, reply) => {
     const bundle = await exportMyCustomCards(request.user!.id);
     return reply.send(bundle);
   });
@@ -191,7 +191,7 @@ export default async function gameRoutes(app: FastifyInstance) {
       .max(CUSTOM_CARD_IMPORT_MAX),
   });
 
-  app.post("/questions/custom/import", async (request, reply) => {
+  app.post("/questions/custom/import", { config: { apiToken: true } }, async (request, reply) => {
     const body = parseBody(reply, ImportBodySchema, request.body);
     if (body === null) return;
     const result = await importCustomCards(request.user!.id, body.cards);

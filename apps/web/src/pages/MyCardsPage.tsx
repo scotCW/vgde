@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { del, get, patch, post } from "../api.js";
+import ApiTokensPanel from "../components/ApiTokensPanel.js";
 import type { CustomCardDto, CustomCardExportBundle, CustomCardImportResult } from "../types.js";
 
 function parseTags(raw: string): string[] {
@@ -212,6 +213,8 @@ export default function MyCardsPage() {
       </header>
 
       <ImportExportPanel onImported={invalidate} />
+
+      <ApiTokensPanel />
 
       <div className="rounded-2xl border border-border bg-surface p-4">
         <h2 className="mb-3 font-semibold">Add a card</h2>

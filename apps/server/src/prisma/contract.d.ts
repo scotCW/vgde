@@ -18,9 +18,9 @@ import type {
 } from '@prisma/orm-postgres/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'11cdd4ddf01332d941901cebd6088fca1fe9a59442078205e4ebbfff52649bf7'>;
+  StorageHashBase<'96a3cd423380f1c9e9770876e976f5a9cc13f2209ed30c6978f3a60bee29e5a8'>;
 export type ExecutionHash =
-  ExecutionHashBase<'4e62ed97c28b571223222c246dcd5d893030ad175b9db3e0a587718dda5d9875'>;
+  ExecutionHashBase<'b2f65332e7b2cfa157de50e44521e786c501cb2e4a18d0935cbeb52a1a6472fb'>;
 export type ProfileHash =
   ProfileHashBase<'920532fde7341fbe4f5288c999ab3fa01252b7c83634ff4234ad3e8c751e2cc7'>;
 
@@ -356,6 +356,17 @@ export type StorageColumnInputTypes = ColumnTypesFromStorage<
 >;
 
 export namespace Models {
+  export type public_ApiToken = {
+    createdAt: FieldOutputTypes['public']['ApiToken']['createdAt'];
+    id: FieldOutputTypes['public']['ApiToken']['id'];
+    lastUsedAt: FieldOutputTypes['public']['ApiToken']['lastUsedAt'];
+    name: FieldOutputTypes['public']['ApiToken']['name'];
+    prefix: FieldOutputTypes['public']['ApiToken']['prefix'];
+    tokenHash: FieldOutputTypes['public']['ApiToken']['tokenHash'];
+    userId: FieldOutputTypes['public']['ApiToken']['userId'];
+    user: public_User;
+    readonly [RelationKeys]?: 'user';
+  };
   export type public_AuthSession = {
     createdAt: FieldOutputTypes['public']['AuthSession']['createdAt'];
     expiresAt: FieldOutputTypes['public']['AuthSession']['expiresAt'];
@@ -478,13 +489,19 @@ export namespace Models {
     email: FieldOutputTypes['public']['User']['email'];
     id: FieldOutputTypes['public']['User']['id'];
     passwordHash: FieldOutputTypes['public']['User']['passwordHash'];
+    apiTokens: public_ApiToken[];
     authSessions: public_AuthSession[];
     customQuestions: public_QuestionBank[];
     hostedGames: public_GameSession[];
     oidcIdentities: public_OidcIdentity[];
     players: public_Player[];
     readonly [RelationKeys]?:
-      'authSessions' | 'customQuestions' | 'hostedGames' | 'oidcIdentities' | 'players';
+      | 'apiTokens'
+      | 'authSessions'
+      | 'customQuestions'
+      | 'hostedGames'
+      | 'oidcIdentities'
+      | 'players';
   };
   export type public_Vote = {
     createdAt: FieldOutputTypes['public']['Vote']['createdAt'];
@@ -511,6 +528,7 @@ export namespace Models {
 
 export declare const models: {
   public: {
+    ApiToken: Models.public_ApiToken;
     AuthSession: Models.public_AuthSession;
     GameSession: Models.public_GameSession;
     ModeVote: Models.public_ModeVote;
@@ -545,6 +563,83 @@ type ContractBase = Omit<
         readonly kind: 'postgres-schema';
         readonly entries: {
           readonly table: {
+            readonly api_tokens: {
+              columns: {
+                readonly createdAt: {
+                  readonly dataType: 'pg/timestamp';
+                  readonly codecId: 'pg/timestamp-date@1';
+                  readonly nullable: false;
+                  readonly default: { readonly kind: 'function'; readonly expression: 'now()' };
+                  readonly typeParams: { readonly precision: 3 };
+                  readonly many: false;
+                };
+                readonly id: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly lastUsedAt: {
+                  readonly dataType: 'pg/timestamp';
+                  readonly codecId: 'pg/timestamp-date@1';
+                  readonly nullable: true;
+                  readonly typeParams: { readonly precision: 3 };
+                  readonly many: false;
+                };
+                readonly name: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly prefix: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly tokenHash: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+                readonly userId: {
+                  readonly dataType: 'pg/text';
+                  readonly codecId: 'pg/text@1';
+                  readonly nullable: false;
+                  readonly many: false;
+                };
+              };
+              primaryKey: { readonly columns: readonly ['id'] };
+              uniques: readonly [];
+              indexes: readonly [
+                {
+                  readonly name: 'api_tokens_tokenHash_key';
+                  readonly columns: readonly ['tokenHash'];
+                  readonly unique: true;
+                },
+                {
+                  readonly name: 'api_tokens_userId_idx';
+                  readonly columns: readonly ['userId'];
+                  readonly unique: false;
+                },
+              ];
+              foreignKeys: readonly [
+                {
+                  readonly source: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'api_tokens';
+                    readonly columns: readonly ['userId'];
+                  };
+                  readonly target: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'users';
+                    readonly columns: readonly ['id'];
+                  };
+                },
+              ];
+            };
             readonly auth_sessions: {
               columns: {
                 readonly createdAt: {
@@ -1481,6 +1576,7 @@ type ContractBase = Omit<
   readonly target: 'postgres';
   readonly targetFamily: 'sql';
   readonly roots: {
+    readonly api_tokens: { readonly namespace: 'public' & NamespaceId; readonly model: 'ApiToken' };
     readonly auth_sessions: {
       readonly namespace: 'public' & NamespaceId;
       readonly model: 'AuthSession';
@@ -1520,6 +1616,70 @@ type ContractBase = Omit<
     readonly namespaces: {
       readonly public: {
         readonly models: {
+          readonly ApiToken: {
+            readonly fields: {
+              readonly createdAt: {
+                readonly nullable: false;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamp-date@1';
+                  readonly typeParams: { readonly precision: 3 };
+                };
+              };
+              readonly id: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly lastUsedAt: {
+                readonly nullable: true;
+                readonly type: {
+                  readonly kind: 'scalar';
+                  readonly codecId: 'pg/timestamp-date@1';
+                  readonly typeParams: { readonly precision: 3 };
+                };
+              };
+              readonly name: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly prefix: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly tokenHash: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+              readonly userId: {
+                readonly nullable: false;
+                readonly type: { readonly kind: 'scalar'; readonly codecId: 'pg/text@1' };
+              };
+            };
+            readonly relations: {
+              readonly user: {
+                readonly to: { readonly namespace: 'public' & NamespaceId; readonly model: 'User' };
+                readonly cardinality: 'N:1';
+                readonly nullable: false;
+                readonly on: {
+                  readonly localFields: readonly ['userId'];
+                  readonly targetFields: readonly ['id'];
+                };
+              };
+            };
+            readonly storage: {
+              readonly table: 'api_tokens';
+              readonly namespaceId: 'public';
+              readonly fields: {
+                readonly createdAt: { readonly column: 'createdAt' };
+                readonly id: { readonly column: 'id' };
+                readonly lastUsedAt: { readonly column: 'lastUsedAt' };
+                readonly name: { readonly column: 'name' };
+                readonly prefix: { readonly column: 'prefix' };
+                readonly tokenHash: { readonly column: 'tokenHash' };
+                readonly userId: { readonly column: 'userId' };
+              };
+            };
+          };
           readonly AuthSession: {
             readonly fields: {
               readonly createdAt: {
@@ -2279,6 +2439,17 @@ type ContractBase = Omit<
               };
             };
             readonly relations: {
+              readonly apiTokens: {
+                readonly to: {
+                  readonly namespace: 'public' & NamespaceId;
+                  readonly model: 'ApiToken';
+                };
+                readonly cardinality: '1:N';
+                readonly on: {
+                  readonly localFields: readonly ['id'];
+                  readonly targetFields: readonly ['userId'];
+                };
+              };
               readonly authSessions: {
                 readonly to: {
                   readonly namespace: 'public' & NamespaceId;
@@ -2509,6 +2680,26 @@ type ContractBase = Omit<
     readonly executionHash: ExecutionHash;
     readonly mutations: {
       readonly defaults: readonly [
+        {
+          readonly onCreate: {
+            readonly id: 'timestampNow';
+            readonly kind: 'generator';
+            readonly params: { readonly precision: 3 };
+          };
+          readonly ref: {
+            readonly entry: 'api_tokens';
+            readonly field: 'createdAt';
+            readonly namespace: 'public';
+          };
+        },
+        {
+          readonly onCreate: { readonly id: 'uuidv4'; readonly kind: 'generator' };
+          readonly ref: {
+            readonly entry: 'api_tokens';
+            readonly field: 'id';
+            readonly namespace: 'public';
+          };
+        },
         {
           readonly onCreate: {
             readonly id: 'timestampNow';
