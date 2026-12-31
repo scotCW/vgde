@@ -18,6 +18,12 @@ import { eligibleQuestions, withTags } from "./service.js";
  * this session has a vote from every player, tallies each one — this is
  * what makes voting "all at once, at your own pace" instead of round-based:
  * nothing happens until the whole batch is in.
+ *
+ * Two final votes landing together can both get here and both see a
+ * complete batch. That's fine: every step below is a conditional state
+ * change (VOTING -> TIE_BREAK/TALLIED, TALLIED -> REVEALED, LOBBY/VOTING ->
+ * COMPLETED, a new batch's orderIndex slots) that only one request can
+ * win; the loser's attempt changes nothing and awards nothing.
  */
 export async function finalizeBatchIfComplete(sessionId: string) {
   const session = await db.orm.public.GameSession.include("players").first({ id: sessionId });
@@ -64,15 +70,20 @@ export async function finalizeQuestion(
   if (outcome.needsRunoff) {
     const question = await db.orm.public.SessionQuestion.firstOrThrow({ id: sessionQuestionId });
     const tieBreakRoundId = randomUUID();
-    await db.transaction(async (tx) => {
+    const claimed = await db.transaction(async (tx) => {
+      const n = await tx.orm.public.SessionQuestion.where({ id: sessionQuestionId, status: "VOTING" }).updateAndCount({
+        status: "TIE_BREAK",
+      });
+      if (n === 0) return false; // a concurrent request already finalized it
       await tx.orm.public.TieBreakRound.create({
         id: tieBreakRoundId,
         sessionQuestionId,
         roundIndex: 0,
         candidatePlayerIds: outcome.candidates,
       });
-      await tx.orm.public.SessionQuestion.where({ id: sessionQuestionId }).updateFirst({ status: "TIE_BREAK" });
+      return true;
     });
+    if (!claimed) return;
     rooms.broadcast(sessionId, "tiebreak:started", {
       sessionQuestionId,
       tieBreakRoundId,
@@ -82,35 +93,48 @@ export async function finalizeQuestion(
     return;
   }
 
-  await applyResolvedQuestion(sessionQuestionId, sessionId, config, outcome.winnerPlayerId);
+  await applyResolvedQuestion(sessionQuestionId, sessionId, config, outcome.winnerPlayerId, "VOTING");
 }
 
+/**
+ * Records a question's winner. The card itself is awarded when the result
+ * becomes visible: straight away for ALL_AT_ONCE, but only on the host's
+ * reveal for ONE_AT_A_TIME_SYNCED — otherwise players could read unrevealed
+ * winners off the standings.
+ */
 export async function applyResolvedQuestion(
   sessionQuestionId: string,
   sessionId: string,
   config: ReturnType<typeof GameConfigSchema.parse>,
   winnerPlayerId: string | null,
+  fromStatus: "VOTING" | "TIE_BREAK",
 ) {
   const revealNow = config.revealMode === "ALL_AT_ONCE";
 
-  await db.transaction(async (tx) => {
-    if (winnerPlayerId) {
-      // Incremented in SQL, not read-modify-write, so concurrent resolutions
-      // can't lose a card.
-      await tx.orm.public.Player.where({ id: winnerPlayerId }).updateFirst((p, { fns }) => ({
-        cardsWon: fns.raw`${p.cardsWon} + 1`.returns("pg/int4@1"),
-      }));
-    }
-    await tx.orm.public.SessionQuestion.where({ id: sessionQuestionId }).updateFirst({
+  const claimed = await db.transaction(async (tx) => {
+    const n = await tx.orm.public.SessionQuestion.where({ id: sessionQuestionId, status: fromStatus }).updateAndCount({
       winnerPlayerId,
       status: revealNow ? "REVEALED" : "TALLIED",
       revealedAt: revealNow ? new Date() : null,
     });
+    if (n === 0) return false; // a concurrent request already resolved it
+    if (revealNow && winnerPlayerId) await awardCard(tx, winnerPlayerId);
+    return true;
   });
 
-  if (revealNow) {
+  if (claimed && revealNow) {
     await broadcastReveal(sessionQuestionId, sessionId);
   }
+}
+
+type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+async function awardCard(tx: Tx, playerId: string) {
+  // Incremented in SQL, not read-modify-write, so awards to the same
+  // player from different questions can't overwrite each other.
+  await tx.orm.public.Player.where({ id: playerId }).updateFirst((p, { fns }) => ({
+    cardsWon: fns.raw`${p.cardsWon} + 1`.returns("pg/int4@1"),
+  }));
 }
 
 async function broadcastReveal(sessionQuestionId: string, sessionId: string) {
@@ -146,7 +170,16 @@ export async function revealNextQuestion(sessionId: string, requesterUserId: str
     .first();
   if (!next) throw new GameError("NOTHING_TO_REVEAL", "Nothing is waiting to be revealed", 409);
 
-  await db.orm.public.SessionQuestion.where({ id: next.id }).updateFirst({ status: "REVEALED", revealedAt: new Date() });
+  const claimed = await db.transaction(async (tx) => {
+    const n = await tx.orm.public.SessionQuestion.where({ id: next.id, status: "TALLIED" }).updateAndCount({
+      status: "REVEALED",
+      revealedAt: new Date(),
+    });
+    if (n === 0) return false; // a concurrent click already revealed it
+    if (next.winnerPlayerId) await awardCard(tx, next.winnerPlayerId);
+    return true;
+  });
+  if (!claimed) return;
   await broadcastReveal(next.id, sessionId);
   await maybeAdvanceBatch(sessionId);
 }
@@ -187,11 +220,10 @@ export async function maybeAdvanceBatch(sessionId: string) {
     return;
   }
 
-  const usedQuestionIds = (
-    await db.orm.public.SessionQuestion.where({ gameSessionId: sessionId }).select("questionId").all()
-  )
-    .map((q) => q.questionId)
-    .filter((id): id is string => id !== null);
+  const drawnSoFar = await db.orm.public.SessionQuestion.where({ gameSessionId: sessionId })
+    .select("questionId", "orderIndex")
+    .all();
+  const usedQuestionIds = drawnSoFar.map((q) => q.questionId).filter((id): id is string => id !== null);
 
   // hostUserId only ever goes null on a COMPLETED session (account
   // deletion is blocked while hosting a non-completed one) — a batch is
@@ -215,8 +247,13 @@ export async function maybeAdvanceBatch(sessionId: string) {
     remainingBank.map((q) => ({ id: q.id, text: q.text })),
     batchSize,
   );
-  const startIndex = usedQuestionIds.length;
-  await db.orm.public.SessionQuestion.createAndCount(
+  // From the highest index, not the count of question references: deleting
+  // a drawn custom card nulls its questionId but its SessionQuestion stays,
+  // and a count-based start then collides with an existing orderIndex.
+  const startIndex = Math.max(-1, ...drawnSoFar.map((q) => q.orderIndex)) + 1;
+  // Concurrent advances compute the same slots, and (gameSessionId,
+  // orderIndex) is unique, so the loser's rows are all skipped.
+  const created = await db.orm.public.SessionQuestion.createAndCount(
     drawn.map((q, i) => ({
       id: randomUUID(),
       gameSessionId: sessionId,
@@ -225,8 +262,10 @@ export async function maybeAdvanceBatch(sessionId: string) {
       orderIndex: startIndex + i,
       status: "VOTING" as const,
     })),
+    { onConflict: "skip" },
   );
-  rooms.broadcast(sessionId, "batch:started", { questionCount: drawn.length });
+  if (created === 0) return;
+  rooms.broadcast(sessionId, "batch:started", { questionCount: created });
 }
 
 async function completeGame(
@@ -234,7 +273,11 @@ async function completeGame(
   players: { id: string; displayName: string; cardsWon: number }[],
   leaders: string[] = [],
 ) {
-  await db.orm.public.GameSession.where({ id: sessionId }).updateFirst({ status: "COMPLETED", completedAt: new Date() });
+  const n = await db.orm.public.GameSession.where({ id: sessionId, status: "VOTING" }).updateAndCount({
+    status: "COMPLETED",
+    completedAt: new Date(),
+  });
+  if (n === 0) return; // a concurrent request already completed it
   const finalLeaders =
     leaders.length > 0
       ? leaders

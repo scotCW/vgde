@@ -15,7 +15,7 @@ export type SessionSocketEvent =
   | { event: "lobby:join_lock_changed"; payload: { locked: boolean } }
   | { event: "vote:progress"; payload: { submitted: number; total: number } }
   | { event: "tiebreak:started"; payload: { sessionQuestionId: string; tieBreakRoundId: string; text: string; candidatePlayerIds: string[] } }
-  | { event: "tiebreak:resolved"; payload: { sessionQuestionId: string; winnerPlayerId: string | null } }
+  | { event: "tiebreak:resolved"; payload: { sessionQuestionId: string } }
   | { event: "question:revealed"; payload: { sessionQuestionId: string; text: string; orderIndex: number; tally: Record<string, number>; winnerPlayerId: string | null } }
   | { event: "batch:ready_to_reveal"; payload: object }
   | { event: "batch:started"; payload: { questionCount: number } }

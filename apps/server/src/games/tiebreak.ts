@@ -60,13 +60,18 @@ export async function submitTieBreakVote(
   const runoffFallback = config.tieBreak.runoffFallback ?? "NO_AWARD";
   const { winnerPlayerId } = resolveRunoffTally(castVotes, runoffFallback);
 
-  await db.orm.public.TieBreakRound.where({ id: tieBreakRoundId }).updateFirst({ resolved: true, winnerPlayerId });
-
-  rooms.broadcast(sessionId, "tiebreak:resolved", {
-    sessionQuestionId: round.sessionQuestionId,
+  // Two final runoff votes can both get here; only the one that flips
+  // `resolved` goes on to record the result.
+  const claimed = await db.orm.public.TieBreakRound.where({ id: tieBreakRoundId, resolved: false }).updateAndCount({
+    resolved: true,
     winnerPlayerId,
   });
+  if (claimed === 0) return;
 
-  await applyResolvedQuestion(round.sessionQuestionId, sessionId, config, winnerPlayerId);
+  // No winner in the event: under ONE_AT_A_TIME_SYNCED it isn't public
+  // until the host reveals the question.
+  rooms.broadcast(sessionId, "tiebreak:resolved", { sessionQuestionId: round.sessionQuestionId });
+
+  await applyResolvedQuestion(round.sessionQuestionId, sessionId, config, winnerPlayerId, "TIE_BREAK");
   await maybeAdvanceBatch(sessionId);
 }
