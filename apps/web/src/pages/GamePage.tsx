@@ -1,8 +1,8 @@
 import { useCallback, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { GameModeSchema } from "@voting-game/shared";
-import { get, post } from "../api.js";
+import { ApiError, del, get, post } from "../api.js";
 import { useAuth } from "../auth/AuthContext.js";
 import { useSessionSocket } from "../hooks/useSessionSocket.js";
 import type { ResultDto, SessionDto, VotingQuestionDto } from "../types.js";
@@ -27,15 +27,22 @@ export default function GamePage() {
   const [tagVoteProgress, setTagVoteProgress] = useState<{ submitted: number; total: number } | null>(null);
   const [startError, setStartError] = useState<string | null>(null);
   const [hostRemovedGame, setHostRemovedGame] = useState(false);
+  const [cancelled, setCancelled] = useState(false);
+  const [joinError, setJoinError] = useState<string | null>(null);
+  const [leaveError, setLeaveError] = useState<string | null>(null);
+  const navigate = useNavigate();
 
   const sessionQuery = useQuery({
     queryKey: ["session", code],
     queryFn: () => get<SessionDto>(`/sessions/${code}`),
     enabled: Boolean(code),
     refetchInterval: 8000, // safety net if the websocket drops
+    // A non-member's 403 is an answer (show the join button), not a blip.
+    retry: (count, err) => !(err instanceof ApiError && err.status < 500) && count < 3,
   });
 
   const session = sessionQuery.data;
+  const notAMember = sessionQuery.error instanceof ApiError && sessionQuery.error.code === "NOT_A_PLAYER";
 
   const questionsQuery = useQuery({
     queryKey: ["questions", code],
@@ -58,7 +65,8 @@ export default function GamePage() {
   }, [queryClient, code]);
 
   useSessionSocket(
-    code,
+    // Only members can subscribe; the socket opens once the session loads.
+    session ? code : undefined,
     useCallback(
       (msg) => {
         switch (msg.event) {
@@ -104,6 +112,9 @@ export default function GamePage() {
           case "host:removed_game":
             setHostRemovedGame(true);
             break;
+          case "game:cancelled":
+            setCancelled(true);
+            break;
           default:
             invalidateAll();
         }
@@ -112,8 +123,63 @@ export default function GamePage() {
     ),
   );
 
+  async function joinGame() {
+    setJoinError(null);
+    try {
+      await post(`/sessions/${code}/join`, {});
+      invalidateAll();
+    } catch (err) {
+      setJoinError(err instanceof ApiError ? err.message : "Couldn't join this game.");
+    }
+  }
+
+  // Player leaves, or the host cancels: both only before the game starts.
+  async function leaveOrCancel(asHost: boolean) {
+    const prompt = asHost ? "Cancel this game for everyone?" : "Leave this game?";
+    if (!window.confirm(prompt)) return;
+    setLeaveError(null);
+    try {
+      if (asHost) await del(`/sessions/${code}`);
+      else await post(`/sessions/${code}/leave`);
+      queryClient.removeQueries({ queryKey: ["session", code] });
+      navigate("/");
+    } catch (err) {
+      setLeaveError(err instanceof ApiError ? err.message : "Something went wrong.");
+    }
+  }
+
   if (!code) return null;
+  if (cancelled) {
+    return (
+      <div className="mx-auto max-w-2xl p-8">
+        <p className="mb-3">The host cancelled game {code.toUpperCase()}.</p>
+        <Link to="/" className="text-link underline">
+          ← Home
+        </Link>
+      </div>
+    );
+  }
   if (sessionQuery.isLoading) return <div className="p-8">Loading game…</div>;
+  if (notAMember) {
+    // Shown for a scanned QR or shared link. Joining is a deliberate click,
+    // never automatic on page load.
+    return (
+      <div className="mx-auto flex max-w-md flex-col gap-4 p-8">
+        <h1 className="text-xl font-bold">Game {code.toUpperCase()}</h1>
+        <p className="text-sm text-muted">You're not in this game yet.</p>
+        <button
+          onClick={() => void joinGame()}
+          className="rounded-lg bg-indigo-600 px-4 py-3 font-semibold text-white hover:bg-indigo-500"
+        >
+          Join this game
+        </button>
+        {joinError && <p className="text-sm text-danger">{joinError}</p>}
+        <Link to="/" className="text-sm text-link underline">
+          ← Home
+        </Link>
+      </div>
+    );
+  }
   if (sessionQuery.isError || !session) {
     return <div className="p-8 text-danger">Couldn't load this game. Check the code and try again.</div>;
   }
@@ -232,6 +298,16 @@ export default function GamePage() {
               {startError && <p className="mt-2 text-sm text-danger">{startError}</p>}
             </div>
           )}
+
+          <div>
+            <button
+              onClick={() => void leaveOrCancel(isHost)}
+              className="text-sm text-danger underline hover:opacity-80"
+            >
+              {isHost ? "Cancel game" : "Leave game"}
+            </button>
+            {leaveError && <p className="mt-2 text-sm text-danger">{leaveError}</p>}
+          </div>
         </>
       )}
 

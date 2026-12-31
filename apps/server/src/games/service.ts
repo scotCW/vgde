@@ -16,6 +16,8 @@ import { or } from "@prisma/orm-postgres/orm-client";
 import { db, textArray } from "../db.js";
 import { GameError } from "./errors.js";
 import { rooms } from "./rooms.js";
+import { checkModeVoteProgress } from "./modeVote.js";
+import { checkTagVoteProgress } from "./tagVote.js";
 
 /**
  * A question is eligible for a game hosted by `hostUserId` if it's a
@@ -95,6 +97,51 @@ export async function hideGameFromMyList(joinCode: string, userId: string) {
       rooms.broadcast(session.id, "host:removed_game", {});
     }
   }
+}
+
+/**
+ * A player leaves a game that hasn't started. Before the start nothing
+ * about them is history yet (no votes, no cards), so the Player row just
+ * goes. Without this, one abandoned lobby blocked account deletion forever.
+ * The host can't leave their own lobby; they cancel it instead.
+ */
+export async function leaveGameSession(joinCode: string, userId: string) {
+  const session = await db.orm.public.GameSession.where({ joinCode }).first();
+  if (!session) throw new GameError("SESSION_NOT_FOUND", "Session not found", 404);
+  if (session.hostUserId === userId) {
+    throw new GameError("HOST_CANNOT_LEAVE", "The host can't leave; cancel the game instead", 409);
+  }
+  const player = await db.orm.public.Player.where({ gameSessionId: session.id, userId }).first();
+  if (!player) throw new GameError("NOT_A_PLAYER", "You are not a player in this session", 403);
+
+  const left = await db.transaction(async (tx) => {
+    // Conditional on the game still being in its lobby, so a leave racing
+    // the host's start can't pull a player out of a running game.
+    const n = await tx.orm.public.Player.where({ id: player.id })
+      .where((p) => p.gameSession.some((g) => g.status.eq("LOBBY")))
+      .deleteAndCount();
+    if (n === 0) return false;
+    await tx.orm.public.ModeVote.where({ gameSessionId: session.id, voterPlayerId: player.id }).deleteAll();
+    await tx.orm.public.TagVote.where({ gameSessionId: session.id, voterPlayerId: player.id }).deleteAll();
+    return true;
+  });
+  if (!left) throw new GameError("SESSION_ALREADY_STARTED", "You can only leave before the game starts", 409);
+
+  rooms.broadcast(session.id, "player:left", { playerId: player.id });
+  if (session.modeVoteOpen) await checkModeVoteProgress(session.id);
+  if (session.tagVoteOpen) await checkTagVoteProgress(session.id);
+}
+
+/** Host-only: deletes a game that never started. Nothing in it is history yet. */
+export async function cancelGameSession(joinCode: string, userId: string) {
+  const session = await db.orm.public.GameSession.where({ joinCode }).first();
+  if (!session) throw new GameError("SESSION_NOT_FOUND", "Session not found", 404);
+  if (session.hostUserId !== userId) {
+    throw new GameError("NOT_HOST", "Only the host can cancel the game", 403);
+  }
+  const n = await db.orm.public.GameSession.where({ id: session.id, status: "LOBBY" }).deleteAndCount();
+  if (n === 0) throw new GameError("SESSION_ALREADY_STARTED", "Only a game that hasn't started can be cancelled", 409);
+  rooms.broadcast(session.id, "game:cancelled", {});
 }
 
 export async function createGameSession(hostUserId: string, hostDisplayName: string) {

@@ -21,7 +21,9 @@ export async function deleteAccount(request: FastifyRequest, reply: FastifyReply
   if (activeGame) {
     throw new GameError(
       "ACTIVE_GAME",
-      `Leave or finish game ${activeGame.gameSession.joinCode} before deleting your account`,
+      activeGame.gameSession.status === "LOBBY"
+        ? `Leave (or, as host, cancel) game ${activeGame.gameSession.joinCode} before deleting your account`
+        : `Finish game ${activeGame.gameSession.joinCode} before deleting your account`,
       409,
     );
   }

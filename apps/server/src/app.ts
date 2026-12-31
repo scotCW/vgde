@@ -36,6 +36,32 @@ export async function buildApp(envOverride?: Env) {
 
   app.decorate("env", env);
 
+  // Registered before any plugin: Fastify gives each plugin the error
+  // handler in place when it's registered, so set after the routes this
+  // never ran for them, and clients got Fastify's generic shape (no
+  // `error` code to branch on, e.g. HomePage's ACTIVE_GAME check).
+  app.setErrorHandler((error, request, reply) => {
+    if (error instanceof GameError) {
+      return reply.code(error.statusCode).send({ error: error.code, message: error.message });
+    }
+    // Duck-typed alongside instanceof: if a second copy of zod is ever
+    // installed, its errors fail `instanceof ZodError` (see AGENTS.md), and
+    // routine validation failures must not fall through to a 500.
+    if (error instanceof ZodError || (error && (error as { name?: string }).name === "ZodError")) {
+      const issues = error instanceof ZodError ? error.issues : (error as { issues?: unknown }).issues;
+      return reply.code(400).send({ error: "INVALID_INPUT", issues });
+    }
+    // Client errors raised by Fastify or a plugin (rate limit 429, bad JSON,
+    // oversized body) keep their status rather than becoming 500s.
+    const status = (error as { statusCode?: number }).statusCode;
+    if (status && status >= 400 && status < 500) {
+      const code = (error as { code?: string }).code ?? (status === 429 ? "RATE_LIMITED" : "BAD_REQUEST");
+      return reply.code(status).send({ error: code, message: (error as Error).message });
+    }
+    request.log.error(error);
+    return reply.code(500).send({ error: "INTERNAL_ERROR" });
+  });
+
   await app.register(cookie, { secret: env.SESSION_SECRET });
   await app.register(helmet, {
     contentSecurityPolicy: {
@@ -67,20 +93,6 @@ export async function buildApp(envOverride?: Env) {
     return reply.code(404).send({ error: "NOT_FOUND" });
   });
 
-  app.setErrorHandler((error, request, reply) => {
-    if (error instanceof GameError) {
-      return reply.code(error.statusCode).send({ error: error.code, message: error.message });
-    }
-    // Duck-typed alongside instanceof: if a second copy of zod is ever
-    // installed, its errors fail `instanceof ZodError` (see AGENTS.md), and
-    // routine validation failures must not fall through to a 500.
-    if (error instanceof ZodError || (error && (error as { name?: string }).name === "ZodError")) {
-      const issues = error instanceof ZodError ? error.issues : (error as { issues?: unknown }).issues;
-      return reply.code(400).send({ error: "INVALID_INPUT", issues });
-    }
-    request.log.error(error);
-    return reply.code(500).send({ error: "INTERNAL_ERROR" });
-  });
 
   return app;
 }

@@ -8,7 +8,9 @@ import { GameError } from "./errors.js";
 import {
   createGameSession,
   hideGameFromMyList,
+  cancelGameSession,
   joinGameSession,
+  leaveGameSession,
   listMyGames,
   eligibleQuestions,
   setJoinLocked,
@@ -231,6 +233,18 @@ export default async function gameRoutes(app: FastifyInstance) {
       body.displayName ?? request.user!.displayNameDefault,
     );
     return reply.code(200).send({ sessionId: session.id, playerId: player.id });
+  });
+
+  app.post("/sessions/:code/leave", async (request, reply) => {
+    const { code } = request.params as { code: string };
+    await leaveGameSession(code.toUpperCase(), request.user!.id);
+    return reply.code(204).send();
+  });
+
+  app.delete("/sessions/:code", async (request, reply) => {
+    const { code } = request.params as { code: string };
+    await cancelGameSession(code.toUpperCase(), request.user!.id);
+    return reply.code(204).send();
   });
 
   app.get("/sessions/:code", async (request, reply) => {

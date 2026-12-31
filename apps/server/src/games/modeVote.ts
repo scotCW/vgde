@@ -66,12 +66,22 @@ export async function submitModeVote(sessionId: string, voterPlayerId: string, m
     conflictOn: ["gameSessionId", "voterPlayerId"],
   });
 
-  const { submitted } = await db.orm.public.ModeVote.where({ gameSessionId: sessionId }).aggregate((a) => ({
-    submitted: a.count(),
-  }));
-  rooms.broadcast(sessionId, "modevote:progress", { submitted, total: session.players.length });
+  await checkModeVoteProgress(sessionId);
+}
 
-  if (submitted >= session.players.length) {
+/**
+ * Broadcasts progress and resolves once everyone has voted. Also run when a
+ * player leaves mid-vote: their vote goes with them, and they may have been
+ * the last one the vote was waiting on.
+ */
+export async function checkModeVoteProgress(sessionId: string) {
+  const [{ submitted }, { total }] = await Promise.all([
+    db.orm.public.ModeVote.where({ gameSessionId: sessionId }).aggregate((a) => ({ submitted: a.count() })),
+    db.orm.public.Player.where({ gameSessionId: sessionId }).aggregate((a) => ({ total: a.count() })),
+  ]);
+  rooms.broadcast(sessionId, "modevote:progress", { submitted, total });
+
+  if (submitted >= total) {
     await resolveModeVote(sessionId);
   }
 }

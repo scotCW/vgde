@@ -28,6 +28,11 @@ export async function startOidcLogin(request: FastifyRequest, reply: FastifyRepl
   const codeVerifier = client.randomPKCECodeVerifier();
   const codeChallenge = await client.calculatePKCECodeChallenge(codeVerifier);
   const state = client.randomState();
+  // Where to land after sign-in, so a scanned game link survives the trip
+  // to the IdP. Only a game path is accepted, never an arbitrary URL, so
+  // this can't be used as an open redirect.
+  const { returnTo } = request.query as { returnTo?: unknown };
+  const safeReturnTo = typeof returnTo === "string" && /^\/g\/[A-Za-z0-9]{1,12}$/.test(returnTo) ? returnTo : "/";
 
   const authorizationUrl = client.buildAuthorizationUrl(config, {
     redirect_uri: env.OIDC_REDIRECT_URI!,
@@ -37,7 +42,7 @@ export async function startOidcLogin(request: FastifyRequest, reply: FastifyRepl
     state,
   });
 
-  reply.setCookie(OIDC_FLOW_COOKIE, JSON.stringify({ codeVerifier, state }), {
+  reply.setCookie(OIDC_FLOW_COOKIE, JSON.stringify({ codeVerifier, state, returnTo: safeReturnTo }), {
     httpOnly: true,
     secure: env.COOKIE_SECURE,
     sameSite: "lax", // must survive the redirect back from the IdP
@@ -64,9 +69,10 @@ export async function handleOidcCallback(request: FastifyRequest, reply: Fastify
   if (!unsigned.valid || !unsigned.value) {
     return reply.code(400).send({ error: "OIDC_FLOW_INVALID" });
   }
-  const { codeVerifier, state } = JSON.parse(unsigned.value) as {
+  const { codeVerifier, state, returnTo } = JSON.parse(unsigned.value) as {
     codeVerifier: string;
     state: string;
+    returnTo?: string;
   };
   reply.clearCookie(OIDC_FLOW_COOKIE, { path: "/" });
 
@@ -109,5 +115,7 @@ export async function handleOidcCallback(request: FastifyRequest, reply: Fastify
   }
 
   await createAuthSession(reply, env, userId);
-  return reply.redirect("/");
+  // The cookie is signed and the value was checked when it was set; an
+  // older flow cookie without it just goes home.
+  return reply.redirect(returnTo ?? "/");
 }

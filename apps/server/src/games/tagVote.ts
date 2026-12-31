@@ -70,12 +70,18 @@ export async function submitTagVote(sessionId: string, voterPlayerId: string, ex
     conflictOn: ["gameSessionId", "voterPlayerId"],
   });
 
-  const { submitted } = await db.orm.public.TagVote.where({ gameSessionId: sessionId }).aggregate((a) => ({
-    submitted: a.count(),
-  }));
-  rooms.broadcast(sessionId, "tagvote:progress", { submitted, total: session.players.length });
+  await checkTagVoteProgress(sessionId);
+}
 
-  if (submitted >= session.players.length) {
+/** As checkModeVoteProgress: also run when a player leaves mid-vote. */
+export async function checkTagVoteProgress(sessionId: string) {
+  const [{ submitted }, { total }] = await Promise.all([
+    db.orm.public.TagVote.where({ gameSessionId: sessionId }).aggregate((a) => ({ submitted: a.count() })),
+    db.orm.public.Player.where({ gameSessionId: sessionId }).aggregate((a) => ({ total: a.count() })),
+  ]);
+  rooms.broadcast(sessionId, "tagvote:progress", { submitted, total });
+
+  if (submitted >= total) {
     await resolveTagVote(sessionId);
   }
 }
